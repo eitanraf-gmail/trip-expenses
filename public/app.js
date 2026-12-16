@@ -50,11 +50,15 @@ function updateKind() {
   const tr = state.kind === "transfer";
   document.querySelectorAll(".expense-only").forEach((el) => el.classList.toggle("hidden", tr));
   $("#payerLegend").textContent = tr ? "מי העביר/ה לשני" : "מי שילם";
-  $("#amountLabel").textContent = (tr ? "סכום ההחזר" : "סכום") + " (" + SYM[state.currency] + ")";
+  updateCustomLabel();
 }
 
 function updateCustomLabel() {
   $("#customWrap").classList.toggle("hidden", state.split !== "custom");
+  const each = state.split === "each";
+  $("#eachWrap").classList.toggle("hidden", !each);
+  if (state.payer) $("#eachLabel").textContent = `כמה שילם/ה ${nameOf(other(state.payer))} לעצמו/ה`;
+  $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההחזר" : each ? `כמה שילם/ה ${nameOf(state.payer)} לעצמו/ה` : "סכום") + " (" + SYM[state.currency] + ")";
   $("#customLabel").textContent = `אחוז של ${nameOf(USERS[0].key)}`;
 }
 
@@ -62,7 +66,8 @@ function shareA() {
   const A = USERS[0].key;
   switch (state.split) {
     case "half": return 50;
-    case "payer": return state.payer === A ? 100 : 0;
+    case "payer":
+    case "each": return state.payer === A ? 100 : 0;
     case "other": return state.payer === A ? 0 : 100;
     default: return Math.max(0, Math.min(100, parseInt($("[name=custom]").value || "50", 10)));
   }
@@ -156,7 +161,15 @@ $("#form").addEventListener("submit", async (ev) => {
   btn.disabled = true;
   try {
     if (f.id.value) await api("/api/expenses/" + f.id.value, { method: "PUT", body });
-    else await api("/api/expenses", { method: "POST", body });
+    else if (state.split === "each" && state.kind === "expense") {
+      // two personal expenses: each one paid for themselves
+      const o = other(state.payer);
+      const second = { ...body, payer: o, share_a: o === USERS[0].key ? 100 : 0, amount: f.amount2.value,
+        method: localStorage.getItem("method_" + o) || body.method };
+      if (!(Number(String(f.amount2.value).replace(",", ".")) > 0)) throw new Error(`חסר הסכום של ${nameOf(o)}`);
+      await api("/api/expenses", { method: "POST", body });
+      await api("/api/expenses", { method: "POST", body: second });
+    } else await api("/api/expenses", { method: "POST", body });
     if (state.payer === ME.key) localStorage.setItem("method_" + ME.key, state.method);
     flash("נשמר ✓");
     resetForm();
@@ -190,7 +203,7 @@ function renderBanner(b) {
   const lines = [pl, il].filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${lines.length ? lines.join("<br>") : "מאוזן"}</div>
-    <div class="sub">קופת הטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
+    <div class="sub">סה"כ הוצאות בטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
 
@@ -301,7 +314,7 @@ async function boot() {
   $("#who").textContent = ME.name;
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
   $("#category").innerHTML = CATEGORIES.map((c, i) => `<button type="button" data-category="${c}" class="${i === 0 ? "on" : ""}">${c}</button>`).join("");
-  seg($("#payer"), "payer", "payer");
+  seg($("#payer"), "payer", "payer", updateCustomLabel);
   seg($("#split"), "split", "split", updateCustomLabel);
   seg($("#category"), "category", "category");
   seg($("#method"), "method", "method");

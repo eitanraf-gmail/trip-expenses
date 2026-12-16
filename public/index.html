@@ -53,7 +53,11 @@
             <button type="button" data-split="payer">אישי של המשלם</button>
             <button type="button" data-split="other">כולו של השני</button>
             <button type="button" data-split="custom">אחר %</button>
+            <button type="button" data-split="each">כל אחד שילם לעצמו</button>
           </div>
+          <label id="eachWrap" class="hidden"><span id="eachLabel">כמה שילם/ה השני/ה לעצמו/ה</span>
+            <input name="amount2" inputmode="decimal" placeholder="0.00">
+          </label>
           <label id="customWrap" class="hidden"><span id="customLabel">אחוז</span>
             <input name="custom" type="number" min="0" max="100" step="1" value="50">
           </label>
