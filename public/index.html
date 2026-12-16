@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3a5f">
+  <title>קופה משותפת — פולין</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="title">קופה משותפת · פולין</div>
+    <div id="who" class="who"></div>
+  </header>
+
+  <section id="banner" class="banner" aria-live="polite">טוען…</section>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="add" class="active">הוספה</button>
+    <button data-tab="daily">יומי</button>
+    <button data-tab="list">רשימה</button>
+    <button data-tab="cost">עלות</button>
+    <button data-tab="close">סגירה</button>
+  </nav>
+
+  <main>
+    <!-- ADD / EDIT -->
+    <section id="tab-add" class="tab active">
+      <form id="form" autocomplete="off">
+        <input type="hidden" name="id">
+        <div class="seg" id="kind">
+          <button type="button" data-kind="expense" class="on">הוצאה</button>
+          <button type="button" data-kind="transfer">החזר כסף בינינו</button>
+        </div>
+        <div class="seg small" id="currency">
+          <button type="button" data-currency="PLN" class="on">זלוטי zł</button>
+          <button type="button" data-currency="ILS">שקל ₪</button>
+        </div>
+        <label class="amount">
+          <span id="amountLabel">סכום</span>
+          <input name="amount" inputmode="decimal" placeholder="0.00" required>
+        </label>
+
+        <fieldset>
+          <legend id="payerLegend">מי שילם</legend>
+          <div class="seg" id="payer"></div>
+        </fieldset>
+
+        <fieldset class="expense-only">
+          <legend>חלוקה</legend>
+          <div class="seg" id="split">
+            <button type="button" data-split="half" class="on">חצי-חצי</button>
+            <button type="button" data-split="payer">אישי של המשלם</button>
+            <button type="button" data-split="other">כולו של השני</button>
+            <button type="button" data-split="custom">אחר %</button>
+          </div>
+          <label id="customWrap" class="hidden"><span id="customLabel">אחוז</span>
+            <input name="custom" type="number" min="0" max="100" step="1" value="50">
+          </label>
+        </fieldset>
+
+        <fieldset class="expense-only">
+          <legend>קטגוריה</legend>
+          <div class="chips" id="category"></div>
+        </fieldset>
+
+        <label><span>מקום</span><input name="place" placeholder="למשל: מסעדה בקז'ימייז'"></label>
+        <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
+
+        <div class="row">
+          <label><span>תאריך</span><input name="date" type="date" required></label>
+          <label><span>שעה</span><input name="time" type="time"></label>
+        </div>
+
+        <fieldset class="expense-only">
+          <legend>אמצעי תשלום</legend>
+          <div class="seg" id="method">
+            <button type="button" data-method="card" class="on">כרטיס / טלפון</button>
+            <button type="button" data-method="cash">מזומן</button>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button type="submit" class="primary" id="submitBtn">שמירה</button>
+          <button type="button" id="cancelEdit" class="hidden">ביטול עריכה</button>
+        </div>
+        <div id="msg" class="msg"></div>
+      </form>
+    </section>
+
+    <!-- DAILY -->
+    <section id="tab-daily" class="tab">
+      <div id="days"></div>
+    </section>
+
+    <!-- LIST -->
+    <section id="tab-list" class="tab">
+      <div id="items"></div>
+    </section>
+
+    <!-- COST -->
+    <section id="tab-cost" class="tab">
+      <p class="hint">כמה הטיול עלה לכל אחד: החלק שלו בהוצאות המשותפות + ההוצאות האישיות. החזרים בינינו לא נספרים כעלות.</p>
+      <div id="cost"></div>
+    </section>
+
+    <!-- CLOSE -->
+    <section id="tab-close" class="tab">
+      <p class="hint">סגירת חשבון ביום החזרה: יתרת הזלוטי מומרת לפי שער אחד מוסכם, ומתווספת ליתרה בשקלים (הוצאות לפני הטיול). התוצאה: העברה אחת.</p>
+      <form id="rates"></form>
+      <div id="settle" class="card"></div>
+      <a class="button" href="/api/export">ייצוא CSV (לשיטס / אקסל)</a>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

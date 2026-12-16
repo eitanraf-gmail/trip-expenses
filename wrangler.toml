@@ -1,0 +1,15 @@
+# Cloudflare Pages project config (used by `wrangler pages dev` locally and by Pages on deploy)
+name = "trip-expenses"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trip-expenses"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from Cloudflare dashboard > D1
+
+[vars]
+TIMEZONE = "Europe/Warsaw"
+NEXT_PAYER_THRESHOLD_PLN = "100"
+# USERS, ACCESS_TEAM_DOMAIN, ACCESS_AUD, MAKE_WEBHOOK_URL, MAKE_CLIENT_ID are set in the
+# Pages dashboard (Settings > Variables), not here, so emails are not committed to git.

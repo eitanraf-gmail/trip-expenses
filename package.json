@@ -1,0 +1,13 @@
+{
+  "name": "trip-expenses",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "db:local": "wrangler d1 execute trip-expenses --local --file=migrations/0001_init.sql",
+    "dev": "wrangler pages dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

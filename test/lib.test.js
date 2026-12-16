@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { balance, balances, settleILS, nextPayer, daily, costReport, toGrosz } from "../functions/_lib.js";
+
+const users = [{ key: "eitan" }, { key: "orly" }];
+const ex = (date, payer, amt, share_a = 50, currency = "PLN") =>
+  ({ kind: "expense", date, payer, amount_grosz: Math.round(amt * 100), share_a, currency });
+const tr = (date, payer, amt, currency = "ILS") =>
+  ({ kind: "transfer", date, payer, amount_grosz: Math.round(amt * 100), share_a: 0, currency });
+
+test("toGrosz", () => {
+  assert.equal(toGrosz("12,5"), 1250);
+  assert.equal(toGrosz("-3"), null);
+  assert.equal(toGrosz("abc"), null);
+});
+
+test("50/50: 600 vs 400 => orly owes 100", () => {
+  const b = balance([ex("d", "eitan", 600), ex("d", "orly", 400)], users);
+  assert.equal(b.eitan.net, 10000);
+  assert.equal(b.orly.net, -10000);
+});
+
+test("personal and 'for the other'", () => {
+  assert.equal(balance([ex("d", "eitan", 50, 100)], users).eitan.net, 0);
+  assert.equal(balance([ex("d", "eitan", 50, 0)], users).orly.net, -5000);
+});
+
+test("odd grosz do not get lost", () => {
+  const b = balance([ex("d", "orly", 0.01)], users);
+  assert.equal(b.eitan.consumed + b.orly.consumed, 1);
+});
+
+test("flights paid by orly, eitan paid back => ILS ledger is zero, cost still recorded", () => {
+  const rows = [ex("2026-11-01", "orly", 2400, 50, "ILS"), tr("2026-11-02", "eitan", 1200)];
+  const b = balances(rows, users);
+  assert.equal(b.ILS.eitan.net, 0);
+  assert.equal(b.ILS.orly.net, 0);
+  const rep = costReport(rows, users);
+  assert.equal(rep.eitan.ILS.total, 120000);
+  assert.equal(rep.orly.ILS.total, 120000);
+});
+
+test("currencies are separate ledgers; closing converts PLN with one rate", () => {
+  const rows = [ex("d", "orly", 200, 50, "ILS"), ex("d", "eitan", 300)]; // eitan owes 100 ILS, orly owes 150 PLN
+  const b = balances(rows, users);
+  assert.equal(b.ILS.orly.net, 10000);
+  assert.equal(b.PLN.eitan.net, 15000);
+  // at 0.9: 150 PLN = 135 ILS, minus 100 ILS => orly pays eitan 35
+  assert.deepEqual(settleILS(b, users, 0.9), { from: "orly", to: "eitan", ils: 35 });
+  assert.equal(settleILS(b, users, null), null);
+});
+
+test("personal cost report", () => {
+  const rep = costReport([ex("d", "eitan", 80, 100), ex("d", "orly", 100)], users);
+  assert.equal(rep.eitan.PLN.total, 13000);
+  assert.equal(rep.eitan.PLN.personal, 8000);
+  assert.equal(rep.orly.PLN.total, 5000);
+});
+
+test("next payer is the one who is behind", () => {
+  const b = balance([ex("d", "orly", 400)], users);
+  assert.equal(nextPayer(b, users, 10000), "eitan");
+  assert.equal(nextPayer(b, users, 30000), null);
+});
+
+test("daily per currency with running balance", () => {
+  const d = daily([ex("2026-12-18", "eitan", 100), ex("2026-12-17", "orly", 300), ex("2026-11-01", "orly", 99, 50, "ILS")], users);
+  assert.equal(d.length, 2);
+  assert.equal(d[0].cumulative.orly.net, 15000);
+  assert.equal(d[1].cumulative.orly.net, 10000);
+});
