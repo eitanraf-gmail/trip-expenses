@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "db:local": "wrangler d1 execute trip-expenses --local --file=migrations/0001_init.sql",
-    "dev": "wrangler pages dev"
+    "dev": "wrangler pages dev",
+    "setup:local": "cp -n wrangler.toml.example wrangler.toml && cp -n .dev.vars.example .dev.vars"
   },
   "devDependencies": {
     "wrangler": "^4"

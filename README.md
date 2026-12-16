@@ -33,7 +33,7 @@
 ## פיתוח מקומי (VS Code)
 ```bash
 npm install
-cp .dev.vars.example .dev.vars
+npm run setup:local   # creates wrangler.toml + .dev.vars from the examples
 npm run db:local
 npm run dev        # http://localhost:8788
 npm test           # בדיקות חישוב

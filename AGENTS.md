@@ -16,6 +16,7 @@ and Codex cloud. **GitHub is the single source of truth.** Always `git pull` bef
 - Run `npm test` before every commit; add a test for every change in `_lib.js`.
 - Schema changes: new file `migrations/000N_*.sql` (never edit an applied migration) + note in README.
 - No secrets or real emails in git: they go to Cloudflare Pages variables.
+- Never commit `wrangler.toml`: production bindings are set in the Pages dashboard; a committed one overrides them.
 
 ## Run
-`npm install && cp .dev.vars.example .dev.vars && npm run db:local && npm run dev` → http://localhost:8788
+`npm install && npm run setup:local && npm run db:local && npm run dev` → http://localhost:8788

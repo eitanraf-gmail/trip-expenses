@@ -1,3 +1,6 @@
+# LOCAL DEVELOPMENT ONLY. Copy to wrangler.toml (git-ignored): npm run setup:local
+# Not committed as wrangler.toml on purpose: on Cloudflare Pages a committed wrangler.toml
+# overrides the dashboard bindings (DB, RECEIPTS, AI), and its placeholder IDs break the build.
 # Cloudflare Pages project config (used by `wrangler pages dev` locally and by Pages on deploy)
 name = "trip-expenses"
 compatibility_date = "2026-12-01"
