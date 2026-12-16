@@ -14,10 +14,11 @@ Return ONLY a JSON object, no other text:
  "place": shop/restaurant name or null,
  "category": one of ["טיסות","לינה","אוכל","מסעדה","תחבורה","אטרקציות","קניות","אחר"],
  "sub": optional sub-type, one of: טיסות→[כרטיס,מושבים,מזוודה,ביטוח] לינה→[מלון,דירה] אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד], or null,
+ "use_date": "YYYY-MM-DD" when the service is used (flight date, hotel check-in, event date) if different from the payment date, else null,
  "leg": for flights only: "הלוך" (outbound), "חזור" (return), "הלוך-חזור" (both) or null,
  "description": up to 6 words in Hebrew describing what was bought}
 Supermarket/Żabka = אוכל. Restaurant/café/bar = מסעדה. Taxi/Uber/Bolt/train/bus/tram = תחבורה.
-Booking confirmation (flight/hotel): amount = total price charged; date = booking/payment date; place = airline or hotel name.`;
+Booking confirmation (flight/hotel): amount = total price charged; date = booking/payment date; use_date = flight or check-in date; place = airline or hotel name.`;
 const TEXT_PROMPT = PROMPT.replace("You read a photo or screenshot of", "You read the text (converted from a PDF) of");
 
 async function run(env, model, bytes) {

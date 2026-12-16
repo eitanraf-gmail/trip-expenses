@@ -177,6 +177,7 @@ export function parseScan(text) {
     out.category = o.category;
     if ((SUBCATEGORIES[o.category] || []).includes(o.sub)) out.sub = o.sub;
     if (o.category === "טיסות" && LEGS.includes(o.leg)) out.leg = o.leg;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(o.use_date || "")) out.use_date = o.use_date;
   }
   if (o.description) out.description = String(o.description).slice(0, 200);
   return Object.keys(out).length ? out : null;

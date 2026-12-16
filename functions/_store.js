@@ -29,7 +29,7 @@ let schemaOk = false;
 export async function ensureSchema(env) {
   if (schemaOk) return;
   const { results } = await env.DB.prepare("PRAGMA table_info(expenses)").all();
-  for (const col of ["sub", "leg"]) {
+  for (const col of ["sub", "leg", "use_date"]) {
     if (results.some((c) => c.name === col)) continue;
     try { await env.DB.prepare(`ALTER TABLE expenses ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
@@ -68,13 +68,14 @@ export function validate(body, users, potId) {
   const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(body.category) ? body.category : "אחר";
   const method = METHODS.includes(body.method) ? body.method : "card";
   const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
+  const use_date = kind !== "transfer" && /^\d{4}-\d{2}-\d{2}$/.test(body.use_date || "") ? body.use_date : "";
   const leg = category === "טיסות" && LEGS.includes(body.leg) ? body.leg : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
-  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, sub, leg, method, description }, null];
+  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, sub, leg, use_date, method, description }, null];
 }
 
 export function newToken() {

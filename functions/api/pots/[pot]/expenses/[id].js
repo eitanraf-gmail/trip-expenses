@@ -6,10 +6,10 @@ export async function onRequestPut({ request, env, data, params }) {
   const [row, err] = validate(await request.json(), data.users, data.pot.id);
   if (err) return json({ error: err }, 400);
   const res = await env.DB.prepare(
-    `UPDATE expenses SET receipt_key=COALESCE(?, receipt_key), kind=?, currency=?, date=?, time=?, place=?, payer=?, amount_grosz=?, share_a=?, category=?, sub=?, leg=?, method=?,
+    `UPDATE expenses SET receipt_key=COALESCE(?, receipt_key), kind=?, currency=?, date=?, time=?, place=?, payer=?, amount_grosz=?, share_a=?, category=?, sub=?, leg=?, use_date=?, method=?,
        description=?, updated_by=?, updated_at=datetime('now')
      WHERE id=? AND pot_id=? AND deleted=0 RETURNING *`
-  ).bind(row.receipt_key, row.kind, row.currency, row.date, row.time, row.place, row.payer, row.amount_grosz, row.share_a, row.category, row.sub, row.leg,
+  ).bind(row.receipt_key, row.kind, row.currency, row.date, row.time, row.place, row.payer, row.amount_grosz, row.share_a, row.category, row.sub, row.leg, row.use_date,
     row.method, row.description, data.user.key, params.id, data.pot.id).first();
   if (!res) return json({ error: "not found" }, 404);
   return json({ expense: res });

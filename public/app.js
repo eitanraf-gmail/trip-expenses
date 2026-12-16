@@ -150,6 +150,7 @@ function editExpense(e) {
   f.place.value = e.place;
   f.description.value = e.description;
   f.date.value = e.date;
+  f.use_date.value = e.use_date || "";
   f.time.value = e.time;
   state.payer = e.payer;
   state.split = splitFromExpense(e);
@@ -193,6 +194,7 @@ $("#form").addEventListener("submit", async (ev) => {
     place: f.place.value,
     description: f.description.value,
     date: f.date.value,
+    use_date: f.use_date.value,
     time: f.time.value,
   };
   const btn = $("#submitBtn");
@@ -262,7 +264,7 @@ function renderList() {
     }
     const split = { half: "חצי-חצי", payer: "אישי", other: "כולו של " + nameOf(other(e.payer)), custom: `${nameOf(USERS[0].key)} ${e.share_a}%` }[splitFromExpense(e)];
     html += `<div class="item" data-id="${e.id}">
-      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""} ${e.method === "cash" ? "· מזומן" : ""}</div>
+      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""}${e.use_date && e.use_date !== e.date ? " · לשימוש " + esc(fmtD(e.use_date)) : ""} ${e.method === "cash" ? "· מזומן" : ""}</div>
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
       <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
     </div>`;
@@ -297,6 +299,7 @@ $("#dayBtn").addEventListener("click", () => {
 });
 $("#dayPick").addEventListener("change", () => renderDayView());
 
+const fmtD = (d) => (d ? d.slice(8, 10) + "." + d.slice(5, 7) : "");
 function renderDayView(days) {
   const date = $("#dayPick").value || now().date;
   const list = EXPENSES.filter((e) => e.date === date).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
@@ -310,6 +313,9 @@ function renderDayView(days) {
     html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(other(e.payer))) + " (החזר)" : ""}</div>
       <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
+  const planned = EXPENSES.filter((e) => e.use_date === date && e.date !== date);
+  if (planned.length) html += `<h3>בשימוש היום (שולם מראש)</h3>` + planned.map((e) => `<div class="item"><div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""}</div>
+      <div class="l2">שולם ${esc(fmtD(e.date))} ע"י ${esc(nameOf(e.payer))} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   $("#dayView").innerHTML = html + "</div>";
 }
 
@@ -432,6 +438,7 @@ function fillFromScan(s) {
   if (s.amount) f.amount.value = s.amount.toFixed(2);
   if (s.currency) { state.currency = s.currency; setSeg($("#currency"), "currency", s.currency); }
   if (s.date) f.date.value = s.date;
+  if (s.use_date && s.use_date !== s.date) f.use_date.value = s.use_date;
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
   if (s.description) f.description.value = s.description;

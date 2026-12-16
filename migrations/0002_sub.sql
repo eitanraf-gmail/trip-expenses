@@ -2,3 +2,4 @@
 -- (functions/_store.js ensureSchema); this file is for reference / fresh local databases.
 ALTER TABLE expenses ADD COLUMN sub TEXT NOT NULL DEFAULT '';
 ALTER TABLE expenses ADD COLUMN leg TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN use_date TEXT NOT NULL DEFAULT '';
