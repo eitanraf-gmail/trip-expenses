@@ -447,8 +447,19 @@ function fillFromScan(s) {
 }
 
 // ---------- members (close tab) ----------
+// Rename myself (any language). Shown to the partner too.
+async function renameMe() {
+  const cur = INFO.me ? INFO.me.name : "";
+  const name = prompt("השם שלך כפי שיופיע בקופה:", cur);
+  if (name == null || !name.trim() || name.trim() === cur) return;
+  try { await api("/api/profile", { method: "PUT", body: { name } }); await boot(); flash("השם עודכן ✓"); }
+  catch (e) { alert(e.message); }
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#who, [data-rename]")) renameMe(); });
+
 function renderMembers() {
-  $("#members").innerHTML = USERS.map((u) => `<div>${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}</div>`).join("");
+  $("#members").innerHTML = USERS.map((u) => `<div>${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}</div>`).join("") +
+    `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#exportLink").href = P("/export");
 }
