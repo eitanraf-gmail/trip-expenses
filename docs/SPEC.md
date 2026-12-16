@@ -77,3 +77,5 @@
 - קטגוריה "חבילה" (טיסה+מלון) + שיוך הוצאות להזמנה (שדה booking) — בעלות מוצג כרטיס לכל הזמנה.
 - קטגוריה חדשה: "אחר" + שם → נשמר כשם הקטגוריה ומופיע ככפתור.
 - גרסה: public/version.json + CF_PAGES_COMMIT_SHA (בלשונית בקרה).
+
+- 2026-12-16: USD currency (own closing rate). Banner button "סגרנו את החוב" opens a prefilled transfer (debtor → creditor, exact amount, that currency). "שולם" = paid to the supplier, not settled between us.

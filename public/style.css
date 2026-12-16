@@ -68,3 +68,4 @@ a.button.wa { background:#1e7b46; }
 .ev.bad { background:#fdecea; } .ok-i { color:#1e7b46; font-weight:700; } .bad-i { color:var(--err); font-weight:700; }
 .tabs button { padding:12px 2px; font-size:14px; }
 .badge { background:#fff4d6; color:#7a5b00; border-radius:6px; padding:0 6px; font-size:12px; }
+.settle-btn { margin-inline-start:6px; padding:2px 8px; font-size:13px; border:1px solid #1f3a5f; border-radius:6px; background:#fff; color:#1f3a5f; cursor:pointer; }

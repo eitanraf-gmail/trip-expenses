@@ -261,17 +261,37 @@ function owesLine(ledger, cur) {
 }
 function renderBanner(b) {
   const [A, B] = USERS;
-  const pl = owesLine(b.balances.PLN, "PLN");
-  const il = owesLine(b.balances.ILS, "ILS");
-  const eu = b.balances.EUR ? owesLine(b.balances.EUR, "EUR") : null;
-  const us = b.balances.USD ? owesLine(b.balances.USD, "USD") : null;
-  const lines = [pl, eu, us, il].filter(Boolean);
+  const lines = ["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c]).map((c) => {
+    const t = owesLine(b.balances[c], c);
+    if (!t) return null;
+    const net = b.balances[c][A.key].net;
+    const debtor = net > 0 ? B.key : A.key;
+    return `${t} <button type="button" class="settle-btn" data-settle="${c}" data-from="${esc(debtor)}" data-amount="${Math.abs(net)}">סגרנו את החוב</button>`;
+  }).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${lines.length ? lines.join("<br>") : "מאוזן"}</div>
     <div class="sub">סה"כ הוצאות בטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.EUR ? ` · ביורו: ${pln(b.totals.EUR, "EUR")}` : ""}${b.totals.USD ? ` · בדולר: ${pln(b.totals.USD, "USD")}` : ""}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}
     ${b.pending && Object.keys(b.pending).length ? `<div class="sub">⏳ ממתין לתשלום (לא ביתרה): ${Object.entries(b.pending).map(([c, v]) => pln(v, c)).join(" · ")}</div>` : ""}`;
 }
+
+// "We settled the debt": open the add tab with a ready transfer (debtor -> creditor, exact amount).
+$("#banner").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-settle]");
+  if (!b) return;
+  resetForm();
+  state.kind = "transfer";
+  state.currency = b.dataset.settle;
+  state.payer = b.dataset.from;
+  setSeg($("#kind"), "kind", "transfer");
+  setSeg($("#currency"), "currency", state.currency);
+  setSeg($("#payer"), "payer", state.payer);
+  $("#form").amount.value = (Number(b.dataset.amount) / 100).toFixed(2);
+  $("#form").description.value = "סגירת חוב";
+  updateKind();
+  showTab("add");
+  window.scrollTo(0, 0);
+});
 
 // ---------- list ----------
 function renderList() {
