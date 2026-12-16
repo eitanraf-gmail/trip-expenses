@@ -2,8 +2,21 @@
 // Images: vision model (env.AI_MODEL). PDFs: AI.toMarkdown → text model (env.AI_TEXT_MODEL).
 import { parseScan } from "./_lib.js";
 
-const DEFAULT_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
-const DEFAULT_TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+// Cloudflare retires models from time to time (error 5028). Each scan tries these in order until one answers;
+// env.AI_MODEL / env.AI_TEXT_MODEL, if set, are tried first.
+const VISION_MODELS = [
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/google/gemma-3-12b-it",
+  "@cf/meta/llama-3.2-11b-vision-instruct",
+];
+const TEXT_MODELS = [
+  "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/mistralai/mistral-small-3.1-24b-instruct",
+  "@cf/google/gemma-3-12b-it",
+  "@cf/qwen/qwen3-30b-a3b-fp8",
+];
 
 const PROMPT = `You read a photo or screenshot of a receipt, bill or payment confirmation (often Polish).
 Return ONLY a JSON object, no other text:
@@ -21,12 +34,41 @@ Supermarket/Żabka = אוכל. Restaurant/café/bar = מסעדה. Taxi/Uber/Bolt
 Booking confirmation (flight/hotel): amount = total price charged; date = booking/payment date; use_date = flight or check-in date; place = airline or hotel name.`;
 const TEXT_PROMPT = PROMPT.replace("You read a photo or screenshot of", "You read the text (converted from a PDF) of");
 
-async function run(env, model, bytes) {
-  return env.AI.run(model, {
-    messages: [{ role: "user", content: PROMPT }],
-    image: [...bytes],
-    max_tokens: 300,
-  });
+const toB64 = (bytes) => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+// The answer text, whatever shape the model returns it in.
+function answerText(res) {
+  if (typeof res === "string") return res;
+  const r = res?.response ?? res?.result?.response ?? res?.choices?.[0]?.message?.content;
+  if (r == null) return JSON.stringify(res);
+  return typeof r === "string" ? r : JSON.stringify(r);
+}
+
+// Try models in order; return the first answer that parses. Meta models may need a one-time "agree".
+async function firstThatWorks(env, models, makeInput) {
+  const errors = [];
+  let lastRaw = "";
+  for (const model of [...new Set(models.filter(Boolean))]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const text = answerText(await env.AI.run(model, makeInput(model)));
+        const scan = parseScan(text);
+        if (scan) return { scan, model };
+        lastRaw = text;
+        errors.push(`${model.split("/").pop()}: unreadable answer`);
+      } catch (e) {
+        const msg = String(e?.message || e);
+        if (attempt === 0 && /agree/i.test(msg)) { await env.AI.run(model, { prompt: "agree" }).catch(() => {}); continue; }
+        errors.push(`${model.split("/").pop()}: ${msg.slice(0, 90)}`);
+      }
+      break;
+    }
+  }
+  return { error: errors.join(" ; ").slice(0, 400) || "no model", raw: String(lastRaw).slice(0, 300) };
 }
 
 // PDF: convert to text with Workers AI toMarkdown, then ask a text model for the same JSON.
@@ -39,33 +81,24 @@ export async function scanPdf(env, bytes) {
     text = String(doc?.data || "").trim();
   } catch (e) { return { error: "pdf: " + String(e?.message || e) }; }
   if (!text) return { error: "pdf has no text (scanned image?)" };
-  const model = env.AI_TEXT_MODEL || DEFAULT_TEXT_MODEL;
-  let res;
-  try {
-    res = await env.AI.run(model, {
-      messages: [{ role: "system", content: TEXT_PROMPT }, { role: "user", content: text.slice(0, 12000) }],
-      max_tokens: 300,
-    });
-  } catch (e) { return { error: String(e?.message || e) }; }
-  const answer = res?.response ?? (typeof res === "string" ? res : JSON.stringify(res));
-  const scan = parseScan(answer);
-  return scan ? { scan } : { error: "could not read pdf", raw: String(answer).slice(0, 300) };
+  return firstThatWorks(env, [env.AI_TEXT_MODEL, ...TEXT_MODELS], () => ({
+    messages: [{ role: "system", content: TEXT_PROMPT }, { role: "user", content: text.slice(0, 12000) }],
+    max_tokens: 400,
+  }));
 }
 
-export async function scanReceipt(env, bytes) {
+// Image: vision models. llama-3.2 takes raw bytes; newer models take an image_url content part.
+export async function scanReceipt(env, bytes, type = "image/jpeg") {
   if (!env.AI) return { error: "AI not configured" };
-  const model = env.AI_MODEL || DEFAULT_MODEL;
-  let res;
-  try {
-    res = await run(env, model, bytes);
-  } catch (e) {
-    // Meta models need a one-time license acceptance per account
-    if (/agree/i.test(String(e?.message))) {
-      await env.AI.run(model, { prompt: "agree" }).catch(() => {});
-      try { res = await run(env, model, bytes); } catch (e2) { return { error: String(e2?.message || e2) }; }
-    } else return { error: String(e?.message || e) };
-  }
-  const text = res?.response ?? res?.result?.response ?? (typeof res === "string" ? res : JSON.stringify(res));
-  const scan = parseScan(text);
-  return scan ? { scan } : { error: "could not read receipt", raw: String(text).slice(0, 300) };
+  const dataUrl = `data:${type};base64,` + toB64(bytes);
+  return firstThatWorks(env, [env.AI_MODEL, ...VISION_MODELS], (model) =>
+    /llama-3\.2-11b-vision/.test(model)
+      ? { messages: [{ role: "user", content: PROMPT }], image: [...bytes], max_tokens: 400 }
+      : {
+          messages: [{ role: "user", content: [
+            { type: "text", text: PROMPT },
+            { type: "image_url", image_url: { url: dataUrl } },
+          ] }],
+          max_tokens: 400,
+        });
 }

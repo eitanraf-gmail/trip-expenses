@@ -66,7 +66,7 @@ function describe(method, rest, service) {
 function detail(rest, status, b) {
   if (b.error) return `${b.error}${b.raw ? " | " + String(b.raw).slice(0, 150) : ""} (${status})`;
   if (b.expense) return fmt(b.expense);
-  if (rest.startsWith("/receipts")) return b.scan ? `נקרא אוטומטית: ${b.scan.amount ?? "?"} ${b.scan.currency ?? ""} ${b.scan.place ?? ""}` : "נשמרה (בלי קריאה)";
+  if (rest.startsWith("/receipts")) return b.scan ? `נקרא אוטומטית: ${b.scan.amount ?? "?"} ${b.scan.currency ?? ""} ${b.scan.place ?? ""}${b.model ? " · " + b.model.split("/").pop() : ""}` : "נשמרה (בלי קריאה)";
   if (b.settings) return Object.entries(b.settings).map(([k, v]) => `${k}=${v}`).join(", ");
   if (b.count != null) return `${b.count} שורות`;
   if (b.day) return `${b.day.date}: ${b.day.count} רשומות`;

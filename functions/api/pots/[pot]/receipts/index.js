@@ -23,6 +23,6 @@ export async function onRequestPost({ request, env, data }) {
   });
 
   const wantScan = new URL(request.url).searchParams.get("scan") !== "0";
-  const result = wantScan ? await (isPdf ? scanPdf(env, bytes) : scanReceipt(env, bytes)) : {};
+  const result = wantScan ? await (isPdf ? scanPdf(env, bytes) : scanReceipt(env, bytes, type)) : {};
   return json({ key, ...result }, 201);
 }
