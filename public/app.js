@@ -390,11 +390,16 @@ async function shrink(file) {
 $("#receiptFile").addEventListener("change", async (ev) => {
   const file = ev.target.files[0];
   if (!file) return;
-  const blob = await shrink(file);
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (isPdf && file.size > 8 * 1024 * 1024) return flash("PDF גדול מדי (עד 8MB)", true);
+  const blob = isPdf ? new Blob([file], { type: "application/pdf" }) : await shrink(file);
   if (!blob) return flash("פורמט תמונה לא נתמך", true);
   $("#receiptBtn").classList.add("hidden");
   $("#receiptPreview").classList.remove("hidden");
-  $("#receiptPreview img").src = URL.createObjectURL(blob);
+  $("#receiptPreview img").classList.toggle("hidden", isPdf);
+  $("#pdfName").classList.toggle("hidden", !isPdf);
+  if (isPdf) $("#pdfName").textContent = "📄 " + file.name;
+  else $("#receiptPreview img").src = URL.createObjectURL(blob);
   const st = $("#scanStatus");
   st.textContent = "מעלה וקורא את הקבלה…";
   try {

@@ -42,10 +42,10 @@
         <input type="hidden" name="id">
         <input type="hidden" name="receipt_key">
         <label class="receipt-btn" id="receiptBtn">
-          <input type="file" id="receiptFile" accept="image/*" hidden>
-          <span id="receiptLabel">צילום קבלה / צילום מסך — ימולא אוטומטית</span>
+          <input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>
+          <span id="receiptLabel">צילום קבלה / צילום מסך / PDF — ימולא אוטומטית</span>
         </label>
-        <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
+        <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
           <button type="button" data-kind="expense" class="on">הוצאה</button>
           <button type="button" data-kind="transfer">החזר כסף בינינו</button>
