@@ -4,19 +4,23 @@ const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let ME, USERS, EXPENSES = [];
+let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null;
 const state = { kind: "expense", currency: "PLN", payer: null, split: "half", category: "אוכל", method: "card" };
 
+const DEV_AS = new URLSearchParams(location.search).get("as"); // local dev only (server ignores it in production)
 async function api(path, opts = {}) {
+  const headers = { "content-type": "application/json" };
+  if (DEV_AS) headers["x-dev-as"] = DEV_AS;
   const res = await fetch(path, {
     ...opts,
-    headers: { "content-type": "application/json" },
+    headers,
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
 }
+const P = (path) => `/api/pots/${POT.id}${path}`;
 const nameOf = (k) => USERS.find((u) => u.key === k)?.name ?? k;
 const other = (k) => USERS.find((u) => u.key !== k).key;
 
@@ -160,16 +164,16 @@ $("#form").addEventListener("submit", async (ev) => {
   const btn = $("#submitBtn");
   btn.disabled = true;
   try {
-    if (f.id.value) await api("/api/expenses/" + f.id.value, { method: "PUT", body });
+    if (f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body });
     else if (state.split === "each" && state.kind === "expense") {
       // two personal expenses: each one paid for themselves
       const o = other(state.payer);
       const second = { ...body, payer: o, share_a: o === USERS[0].key ? 100 : 0, amount: f.amount2.value,
         method: localStorage.getItem("method_" + o) || body.method };
       if (!(Number(String(f.amount2.value).replace(",", ".")) > 0)) throw new Error(`חסר הסכום של ${nameOf(o)}`);
-      await api("/api/expenses", { method: "POST", body });
-      await api("/api/expenses", { method: "POST", body: second });
-    } else await api("/api/expenses", { method: "POST", body });
+      await api(P("/expenses"), { method: "POST", body });
+      await api(P("/expenses"), { method: "POST", body: second });
+    } else await api(P("/expenses"), { method: "POST", body });
     if (state.payer === ME.key) localStorage.setItem("method_" + ME.key, state.method);
     flash("נשמר ✓");
     resetForm();
@@ -237,14 +241,14 @@ $("#items").addEventListener("click", async (ev) => {
   const e = EXPENSES.find((x) => x.id === id);
   if (b.dataset.act === "edit") editExpense(e);
   if (b.dataset.act === "del" && confirm(`למחוק ${pln(e.amount_grosz, e.currency)} (${e.category})?`)) {
-    await api("/api/expenses/" + id, { method: "DELETE" });
+    await api(P("/expenses/" + id), { method: "DELETE" });
     await refresh();
   }
 });
 
 // ---------- daily ----------
 async function renderDaily() {
-  const { days } = await api("/api/summary");
+  const { days } = await api(P("/summary"));
   if (!days.length) return ($("#days").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   const [A, B] = USERS;
   $("#days").innerHTML = days.slice().reverse().map((d) => {
@@ -263,7 +267,7 @@ async function renderDaily() {
 
 // ---------- cost report ----------
 async function renderCost() {
-  const { report } = await api("/api/report");
+  const { report } = await api(P("/report"));
   $("#cost").innerHTML = USERS.map((u) => {
     const r = report[u.key];
     const blocks = Object.entries(r).map(([cur, c]) => `
@@ -277,7 +281,7 @@ async function renderCost() {
 
 // ---------- close (ILS settlement) ----------
 async function renderClose() {
-  const b = await api("/api/balance");
+  const b = await api(P("/balance"));
   const [A] = USERS;
   $("#rates").innerHTML = `
     <label><span>שער מוסכם: ₪ לזלוטי אחד</span>
@@ -292,27 +296,141 @@ async function renderClose() {
 $("#rates").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const body = Object.fromEntries(new FormData(ev.target));
-  try { await api("/api/settings", { method: "PUT", body }); await renderClose(); }
+  try { await api(P("/settings"), { method: "PUT", body }); await renderClose(); }
   catch (e) { alert(e.message); }
 });
 
+// ---------- members (close tab) ----------
+function renderMembers() {
+  $("#members").innerHTML = USERS.map((u) => `<div>${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}</div>`).join("");
+  $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
+  $("#exportLink").href = P("/export");
+}
+$("#newPotBtn").addEventListener("click", () => gateCreatePot());
+
+// ---------- gate screens ----------
+const gate = $("#gate");
+function showGate(html) {
+  $("#app").classList.add("hidden");
+  gate.classList.remove("hidden");
+  gate.innerHTML = html;
+  const first = gate.querySelector("input");
+  if (first) first.focus();
+}
+function gateError(e) {
+  const m = gate.querySelector(".msg");
+  if (m) { m.textContent = "שגיאה: " + e.message; m.classList.add("err"); }
+}
+function onGateSubmit(handler) {
+  gate.querySelector("form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = gate.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try { await handler(new FormData(ev.target)); } catch (e) { gateError(e); } finally { btn.disabled = false; }
+  });
+}
+
+const INVITE_ERR = {
+  invalid: "הלינק לא תקין או בוטל. בקש/י לינק חדש.",
+  used: "הלינק הזה כבר נוצל. בקש/י לינק חדש.",
+  expired: "פג תוקף הלינק (48 שעות). בקש/י לינק חדש.",
+  full: "הקופה הזו כבר מלאה.",
+};
+
+async function gateInvite(token) {
+  const inv = await api("/api/invites/" + encodeURIComponent(token));
+  if (inv.status === "joined") return finishInvite(inv.pot.id);
+  if (inv.status !== "ok") return showGate(`<div class="card"><h2>לא ניתן להצטרף</h2><p>${esc(INVITE_ERR[inv.status] || inv.status)}</p></div>`);
+  showGate(`<form class="card" autocomplete="on">
+    <h2>${esc(inv.inviter)} הזמין/ה אותך לקופה המשותפת "${esc(inv.pot.name)}"</h2>
+    <p class="hint">נכנסת עם ${esc(inv.email)}.</p>
+    ${inv.me ? `<p>תצטרף/י בשם <b>${esc(inv.me.name)}</b>.</p>` :
+      `<label><span>איך לקרוא לך?</span><input name="name" required minlength="2" maxlength="40" autocomplete="given-name"></label>`}
+    <button type="submit" class="primary">הצטרפות לקופה</button>
+    <div class="msg"></div></form>`);
+  onGateSubmit(async (fd) => {
+    await api("/api/invites/" + encodeURIComponent(token), { method: "POST", body: { name: fd.get("name") } });
+    finishInvite(inv.pot.id);
+  });
+}
+function finishInvite(potId) {
+  history.replaceState(null, "", location.pathname + (DEV_AS ? "?as=" + encodeURIComponent(DEV_AS) : ""));
+  try { localStorage.setItem("pot", String(potId)); } catch {}
+  boot();
+}
+
+function gateName() {
+  showGate(`<form class="card">
+    <h2>ברוך/ה הבא/ה</h2>
+    <p class="hint">נכנסת עם ${esc(INFO.email)}. כמנהל/ת, הצעד הראשון הוא שם ואז קופה.</p>
+    <label><span>השם שלך</span><input name="name" required minlength="2" maxlength="40"></label>
+    <button type="submit" class="primary">המשך</button><div class="msg"></div></form>`);
+  onGateSubmit(async (fd) => { await api("/api/profile", { method: "PUT", body: { name: fd.get("name") } }); boot(); });
+}
+
+function gateCreatePot() {
+  showGate(`<form class="card">
+    <h2>קופה חדשה</h2>
+    <p class="hint">למשל: פולין 2026. אחרי היצירה תקבל/י לינק הזמנה לשותף/ה.</p>
+    <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40"></label>
+    <button type="submit" class="primary">יצירה</button>
+    ${POTS.length ? '<button type="button" id="gateBack">ביטול</button>' : ""}
+    <div class="msg"></div></form>`);
+  $("#gateBack")?.addEventListener("click", () => boot());
+  onGateSubmit(async (fd) => {
+    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name") } });
+    try { localStorage.setItem("pot", String(pot.id)); } catch {}
+    boot();
+  });
+}
+
+function gateNoAccess() {
+  showGate(`<div class="card"><h2>אין לך עדיין גישה</h2>
+    <p>נכנסת עם <b>${esc(INFO.email)}</b>, אבל המייל הזה לא חבר באף קופה.</p>
+    <p class="hint">כדי להצטרף צריך לינק הזמנה מבעל/ת הקופה. אם קיבלת לינק — פתח/י אותו שוב.</p></div>`);
+}
+
+async function gateInvitePartner() {
+  const isOwner = POT.role === "owner";
+  if (!isOwner) return showGate(`<div class="card"><h2>${esc(POT.name)}</h2><p>מחכים שהשותף/ה יצטרף/ו.</p></div>`);
+  const { invites } = await api(P("/invites"));
+  const link = invites[0] ? `${location.origin}/?invite=${invites[0].token}` : null;
+  const msg = (url) => `היי, הזמנתי אותך לקופה המשותפת "${POT.name}":\n${url}\nנכנסים עם הג'ימייל שלך, מקבלים קוד במייל, ומזינים שם.`;
+  showGate(`<div class="card">
+    <h2>${esc(POT.name)}: הזמנת שותף/ה</h2>
+    <p class="hint">הלינק חד-פעמי ותקף ל-48 שעות. מי שפותח/ת אותו נרשם/ת בעצמו/ה — לא צריך להקליד את המייל שלו/ה.</p>
+    ${link ? `
+      <div class="copyrow"><code id="invUrl">${esc(link)}</code></div>
+      <button type="button" class="primary" id="copyInv">העתקת הודעה עם הלינק</button>
+      <a class="button wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg(link))}">שליחה בוואטסאפ</a>
+      <button type="button" id="newInv">לינק חדש (מבטל את הקודם)</button>
+      <button type="button" id="recheck">בדיקה אם הצטרף/ה</button>`
+    : `<button type="button" class="primary" id="newInv">יצירת לינק הזמנה</button>`}
+    <div class="msg"></div></div>`);
+  $("#newInv").addEventListener("click", async () => {
+    try { await api(P("/invites"), { method: "POST" }); gateInvitePartner(); } catch (e) { gateError(e); }
+  });
+  $("#recheck")?.addEventListener("click", () => boot());
+  $("#copyInv")?.addEventListener("click", async (ev) => {
+    const text = msg(link);
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+    ev.target.textContent = ok ? "הועתק ✓ — הדבק/י בוואטסאפ" : "סמנו את הלינק והעתיקו ידנית";
+  });
+}
+
 // ---------- boot ----------
 async function refresh() {
-  const [{ expenses }, bal] = await Promise.all([api("/api/expenses"), api("/api/balance")]);
+  const [{ expenses }, bal] = await Promise.all([api(P("/expenses")), api(P("/balance"))]);
   EXPENSES = expenses;
   renderBanner(bal);
   renderList();
 }
 
-async function boot() {
-  try {
-    ({ me: ME, users: USERS } = await api("/api/me"));
-  } catch (e) {
-    $("#banner").textContent = "אין הרשאה: " + e.message;
-    return;
-  }
-  $("#who").textContent = ME.name;
-  $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
+let wired = false;
+function wireOnce() {
+  if (wired) return;
+  wired = true;
   $("#category").innerHTML = CATEGORIES.map((c, i) => `<button type="button" data-category="${c}" class="${i === 0 ? "on" : ""}">${c}</button>`).join("");
   seg($("#payer"), "payer", "payer", updateCustomLabel);
   seg($("#split"), "split", "split", updateCustomLabel);
@@ -320,7 +438,41 @@ async function boot() {
   seg($("#method"), "method", "method");
   seg($("#kind"), "kind", "kind", updateKind);
   seg($("#currency"), "currency", "currency", updateKind);
+  $("#potSel").addEventListener("change", (e) => { try { localStorage.setItem("pot", e.target.value); } catch {} boot(); });
+}
+
+async function boot() {
+  try {
+    INFO = await api("/api/me");
+  } catch (e) {
+    return showGate(`<div class="card"><h2>אין חיבור</h2><p>${esc(e.message)}</p></div>`);
+  }
+  $("#who").textContent = INFO.me ? INFO.me.name : "";
+  const invite = new URLSearchParams(location.search).get("invite");
+  if (invite) return gateInvite(invite).catch((e) => showGate(`<div class="card"><p>שגיאה: ${esc(e.message)}</p></div>`));
+  if (!INFO.me) return INFO.isAdmin ? gateName() : gateNoAccess();
+
+  POTS = INFO.pots;
+  if (!POTS.length) return INFO.isAdmin ? gateCreatePot() : gateNoAccess();
+  let saved = null;
+  try { saved = localStorage.getItem("pot"); } catch {}
+  POT = POTS.find((p) => String(p.id) === saved) || POTS[0];
+  $("#potName").textContent = " · " + POT.name;
+  const sel = $("#potSel");
+  sel.classList.toggle("hidden", POTS.length < 2);
+  sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+
+  USERS = POT.members;
+  ME = { key: String(INFO.me.id), name: INFO.me.name };
+  if (USERS.length < 2) return gateInvitePartner();
+
+  gate.classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  wireOnce();
+  $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
   resetForm();
+  renderMembers();
+  showTab("add");
   await refresh();
 }
 boot();

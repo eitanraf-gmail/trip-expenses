@@ -1,15 +1,17 @@
-// Auth for every /api/* request.
-// Cloudflare Access sits in front of the site and adds a signed JWT (Cf-Access-Jwt-Assertion).
-// We verify the signature + audience here, so the app is safe even if someone reaches it
-// through a URL that Access does not cover.
+// Authentication for every /api/* request: WHO is calling (a verified email).
+// Authorization (which pot they may see) is done per pot in pots/[pot]/_middleware.js.
+//
+// Cloudflare Access sits in front of the site and lets in anyone who verifies their email
+// (one-time PIN). It adds a signed JWT (Cf-Access-Jwt-Assertion); we verify signature + audience
+// here, so the app is safe even if reached through a URL that Access does not cover.
 //
 // env: ACCESS_TEAM_DOMAIN  e.g. "myteam.cloudflareaccess.com"
 //      ACCESS_AUD          the Application Audience (AUD) tag of the Access application
-//      USERS               see _lib.js
-//      MAKE_CLIENT_ID      (optional) Access service-token Client ID allowed read-only (for Make)
+//      ADMIN_EMAIL         who may create pots (comma-separated for several)
+//      MAKE_CLIENT_ID      (optional) Access service-token Client ID, read-only (for Make)
 //      DEV_USER_EMAIL      (local dev only) skip JWT check and act as this email
 
-import { getUsers, json } from "../_lib.js";
+import { json } from "../_lib.js";
 
 let jwksCache = { at: 0, keys: [] };
 
@@ -49,18 +51,13 @@ async function verifyJwt(token, env) {
 
 export async function onRequest(context) {
   const { request, env } = context;
-  let users;
-  try {
-    users = getUsers(env);
-  } catch (e) {
-    return json({ error: "server not configured: " + e.message }, 500);
-  }
-
   let email = null;
   let service = false;
 
   if (env.DEV_USER_EMAIL) {
-    email = env.DEV_USER_EMAIL.toLowerCase();
+    // local dev: allow switching user with ?as=<email> to test the invite flow
+    const as = new URL(request.url).searchParams.get("as") || request.headers.get("x-dev-as");
+    email = (as || env.DEV_USER_EMAIL).toLowerCase();
   } else {
     const token = request.headers.get("Cf-Access-Jwt-Assertion");
     if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return json({ error: "unauthorized" }, 401);
@@ -72,16 +69,15 @@ export async function onRequest(context) {
       return json({ error: "unauthorized: " + e.message }, 401);
     }
   }
+  if (!email && !service) return json({ error: "unauthorized" }, 401);
+  if (service && request.method !== "GET") return json({ error: "read only" }, 403);
 
-  if (service) {
-    // Make (service token) may only read
-    if (request.method !== "GET") return json({ error: "read only" }, 403);
-    context.data.user = { key: "service", name: "Make" };
-  } else {
-    const user = users.find((u) => u.email === email);
-    if (!user) return json({ error: "forbidden", email }, 403);
-    context.data.user = user;
-  }
-  context.data.users = users;
+  const admins = String(env.ADMIN_EMAIL || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+  context.data.service = service;
+  context.data.email = email;
+  context.data.isAdmin = !!email && admins.includes(email);
+  context.data.me = email
+    ? await env.DB.prepare("SELECT id, email, name FROM users WHERE email = ?").bind(email).first()
+    : null;
   return context.next();
 }

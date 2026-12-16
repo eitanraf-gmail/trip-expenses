@@ -1,8 +1,8 @@
 // Daily summary: what each of us paid, what each consumed, and the running balance.
 // GET /api/summary            -> all days (ILS days = before the trip, PLN days = the trip)
 // GET /api/summary?date=today|yesterday|YYYY-MM-DD -> one PLN day + ready-to-send Hebrew text (Make nightly email)
-import { json, daily, nextPayer } from "../_lib.js";
-import { listExpenses } from "../_store.js";
+import { json, daily, nextPayer } from "../../../_lib.js";
+import { listExpenses } from "../../../_store.js";
 
 const SYM = { PLN: "zł", ILS: "₪" };
 export const fmt = (g, cur = "PLN") =>
@@ -33,7 +33,7 @@ export function summaryText(day, users, next) {
 
 export async function onRequestGet({ request, env, data }) {
   const users = data.users;
-  const rows = await listExpenses(env);
+  const rows = await listExpenses(env, data.pot.id);
   const url = new URL(request.url);
   let date = url.searchParams.get("date");
   if (!date) return json({ days: [...daily(rows, users, "ILS"), ...daily(rows, users, "PLN")] });

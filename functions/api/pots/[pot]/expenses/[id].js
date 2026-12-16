@@ -1,0 +1,26 @@
+import { json } from "../../../../_lib.js";
+import { validate } from "../../../../_store.js";
+
+export async function onRequestPut({ request, env, data, params }) {
+  if (data.service) return json({ error: "read only" }, 403);
+  const [row, err] = validate(await request.json(), data.users);
+  if (err) return json({ error: err }, 400);
+  const res = await env.DB.prepare(
+    `UPDATE expenses SET kind=?, currency=?, date=?, time=?, place=?, payer=?, amount_grosz=?, share_a=?, category=?, method=?,
+       description=?, updated_by=?, updated_at=datetime('now')
+     WHERE id=? AND pot_id=? AND deleted=0 RETURNING *`
+  ).bind(row.kind, row.currency, row.date, row.time, row.place, row.payer, row.amount_grosz, row.share_a, row.category,
+    row.method, row.description, data.user.key, params.id, data.pot.id).first();
+  if (!res) return json({ error: "not found" }, 404);
+  return json({ expense: res });
+}
+
+// Soft delete: the row stays for audit
+export async function onRequestDelete({ env, data, params }) {
+  if (data.service) return json({ error: "read only" }, 403);
+  const res = await env.DB.prepare(
+    `UPDATE expenses SET deleted=1, updated_by=?, updated_at=datetime('now') WHERE id=? AND pot_id=? AND deleted=0 RETURNING id`
+  ).bind(data.user.key, params.id, data.pot.id).first();
+  if (!res) return json({ error: "not found" }, 404);
+  return json({ ok: true });
+}

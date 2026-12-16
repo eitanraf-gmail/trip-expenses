@@ -1,4 +1,4 @@
-// Shared logic: users, money math, balances, daily summary, personal cost report.
+// Shared logic (pure, tested): money math, balances, daily summary, personal cost report.
 // Amounts are integer minor units (grosz / agorot) to avoid float errors.
 // Each currency (PLN, ILS) is a separate ledger; they meet only at closing, with one agreed rate.
 //
@@ -8,14 +8,6 @@
 //              moves the balance only, it is NOT a cost.
 
 export const CURRENCIES = ["PLN", "ILS"];
-
-export function getUsers(env) {
-  // USERS env var: JSON array of exactly two users, e.g.
-  // [{"key":"eitan","name":"איתן","email":"a@gmail.com"},{"key":"orly","name":"אורלי","email":"b@gmail.com"}]
-  const users = JSON.parse(env.USERS || "[]");
-  if (users.length !== 2) throw new Error("USERS must contain exactly 2 users");
-  return users.map((u) => ({ ...u, email: String(u.email).toLowerCase() }));
-}
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {

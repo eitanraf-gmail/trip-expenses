@@ -4,16 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f3a5f">
-  <title>קופה משותפת — פולין</title>
+  <title>קופה משותפת</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header>
-    <div class="title">קופה משותפת · פולין</div>
-    <div id="who" class="who"></div>
+    <div class="title">קופה משותפת<span id="potName"></span></div>
+    <div class="who"><select id="potSel" class="hidden" aria-label="בחירת קופה"></select> <span id="who"></span></div>
   </header>
 
-  <section id="banner" class="banner" aria-live="polite">טוען…</section>
+  <!-- Gate: join by invite / first-time name / create pot / invite partner / no access -->
+  <section id="gate" class="gate" aria-live="polite"><p class="hint">טוען…</p></section>
+
+  <div id="app" class="hidden">
+  <section id="banner" class="banner" aria-live="polite"></section>
 
   <nav class="tabs" role="tablist">
     <button data-tab="add" class="active">הוספה</button>
@@ -113,9 +117,15 @@
       <p class="hint">סגירת חשבון ביום החזרה: יתרת הזלוטי מומרת לפי שער אחד מוסכם, ומתווספת ליתרה בשקלים (הוצאות לפני הטיול). התוצאה: העברה אחת.</p>
       <form id="rates"></form>
       <div id="settle" class="card"></div>
-      <a class="button" href="/api/export">ייצוא CSV (לשיטס / אקסל)</a>
+      <a class="button" id="exportLink" href="#">ייצוא CSV (לשיטס / אקסל)</a>
+      <div class="card">
+        <h3>חברי הקופה</h3>
+        <div id="members"></div>
+        <button type="button" id="newPotBtn" class="hidden">+ קופה חדשה</button>
+      </div>
     </section>
   </main>
+  </div>
 
   <script src="/app.js" type="module"></script>
 </body>

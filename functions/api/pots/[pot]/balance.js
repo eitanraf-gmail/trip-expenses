@@ -1,10 +1,10 @@
-import { json, balances, settleILS, nextPayer } from "../_lib.js";
-import { listExpenses, getSettings } from "../_store.js";
+import { json, balances, settleILS, nextPayer } from "../../../_lib.js";
+import { listExpenses, getSettings } from "../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
   const users = data.users;
-  const rows = await listExpenses(env);
-  const settings = await getSettings(env);
+  const rows = await listExpenses(env, data.pot.id);
+  const settings = await getSettings(env, data.pot.id);
   const bals = balances(rows, users);
   const threshold = Math.round(Number(env.NEXT_PAYER_THRESHOLD_PLN || 100) * 100);
   const totals = {};

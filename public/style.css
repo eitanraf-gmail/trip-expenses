@@ -39,3 +39,12 @@ table { width:100%; border-collapse:collapse; font-size:14px; } th, td { padding
 #kind { margin-bottom:0; }
 .item.transfer { background:#f0f6ff; }
 hr { border:0; border-top:1px solid var(--line); margin:10px 0; }
+.gate { max-width:640px; margin:0 auto; padding:16px; }
+.gate.hidden { display:none; }
+.gate h2 { font-size:20px; margin:0 0 8px; color:var(--accent); }
+.gate .card button, .gate .card a.button { width:100%; margin-top:10px; }
+.gate .card button:not(.primary) { padding:12px; border-radius:12px; border:1px solid var(--line); background:#fff; font-size:15px; }
+a.button.wa { background:#1e7b46; }
+.copyrow code { display:block; direction:ltr; text-align:left; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:13px; overflow-wrap:anywhere; }
+#potSel { font-size:14px; padding:4px 6px; border-radius:8px; border:0; }
+#newPotBtn { margin-top:10px; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#fff; }
