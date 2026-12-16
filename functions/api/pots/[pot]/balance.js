@@ -14,6 +14,7 @@ export async function onRequestGet({ env, data }) {
     totals,
     nextPayer: nextPayer(bals.PLN, users, threshold),
     rate: settings.rate ?? null,
-    settlement: settleILS(bals, users, settings.rate),
+    rate_eur: settings.rate_eur ?? null,
+    settlement: settleILS(bals, users, { PLN: settings.rate, EUR: settings.rate_eur }),
   });
 }

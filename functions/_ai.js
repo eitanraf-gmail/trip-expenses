@@ -6,7 +6,7 @@ const DEFAULT_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const PROMPT = `You read a photo or screenshot of a receipt, bill or payment confirmation (often Polish).
 Return ONLY a JSON object, no other text:
 {"amount": number (the TOTAL paid: "SUMA", "Razem", "Do zapłaty", "Total"),
- "currency": "PLN" or "ILS" or other ISO code,
+ "currency": "PLN" or "ILS" or "EUR" or other ISO code,
  "date": "YYYY-MM-DD" or null,
  "time": "HH:MM" or null,
  "place": shop/restaurant name or null,

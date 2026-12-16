@@ -77,5 +77,18 @@ test("parseScan: typical model output with prose around JSON", () => {
 });
 test("parseScan: junk and unknown values are dropped", () => {
   assert.equal(parseScan("no json"), null);
-  assert.deepEqual(parseScan('{"amount": -5, "currency":"EUR", "category":"food", "place":"X"}'), { place: "X" });
+  assert.deepEqual(parseScan('{"amount": -5, "currency":"USD", "category":"food", "place":"X"}'), { place: "X" });
+  assert.equal(parseScan('{"amount": 12, "currency":"€"}').currency, "EUR");
+});
+
+test("settleILS converts PLN and EUR with their own rates", () => {
+  const users = [{ key: "eitan", name: "E" }, { key: "orly", name: "O" }];
+  const rows = [
+    { kind: "expense", payer: "eitan", currency: "PLN", amount_grosz: 10000, share_a: 50 }, // orly owes 50 zł
+    { kind: "expense", payer: "orly", currency: "EUR", amount_grosz: 2000, share_a: 50 },   // eitan owes 10 €
+  ];
+  const b = balances(rows, users);
+  assert.equal(settleILS(b, users, { PLN: 0.9 }), null); // EUR balance needs a rate
+  // eitan: +50*0.9 - 10*4 = 45 - 40 = +5 → orly pays 5
+  assert.deepEqual(settleILS(b, users, { PLN: 0.9, EUR: 4 }), { from: "orly", to: "eitan", ils: 5 });
 });

@@ -4,7 +4,7 @@
 import { json, daily, nextPayer } from "../../../_lib.js";
 import { listExpenses } from "../../../_store.js";
 
-const SYM = { PLN: "zł", ILS: "₪" };
+const SYM = { PLN: "zł", ILS: "₪", EUR: "€" };
 export const fmt = (g, cur = "PLN") =>
   (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 
@@ -36,7 +36,7 @@ export async function onRequestGet({ request, env, data }) {
   const rows = await listExpenses(env, data.pot.id);
   const url = new URL(request.url);
   let date = url.searchParams.get("date");
-  if (!date) return json({ days: [...daily(rows, users, "ILS"), ...daily(rows, users, "PLN")] });
+  if (!date) return json({ days: [...daily(rows, users, "ILS"), ...daily(rows, users, "PLN"), ...daily(rows, users, "EUR")] });
 
   const days = daily(rows, users, "PLN");
   const tz = env.TIMEZONE || "Europe/Warsaw";

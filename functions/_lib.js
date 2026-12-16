@@ -7,7 +7,7 @@
 //   transfer - payer gave amount to the other (e.g. "I paid Orly back for the flights");
 //              moves the balance only, it is NOT a cost.
 
-export const CURRENCIES = ["PLN", "ILS"];
+export const CURRENCIES = ["PLN", "ILS", "EUR"];
 
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -54,12 +54,19 @@ export function balances(rows, users) {
   return out;
 }
 
-// One final transfer in ILS. rate = ILS per 1 PLN, agreed on closing day.
-export function settleILS(bals, users, rate) {
+// One final transfer in ILS. rates = { PLN: ILS per 1 PLN, EUR: ILS per 1 EUR }, agreed on closing day.
+// A plain number means the PLN rate. A rate is needed only for a currency with a non-zero balance.
+export function settleILS(bals, users, rates) {
   const [A, B] = users.map((u) => u.key);
-  const r = Number(rate);
-  if (!(r > 0)) return null;
-  const netA = bals.ILS[A].net / 100 + (bals.PLN[A].net / 100) * r;
+  if (typeof rates !== "object" || rates === null) rates = { PLN: rates };
+  let netA = bals.ILS[A].net / 100;
+  for (const cur of ["PLN", "EUR"]) {
+    const n = bals[cur] ? bals[cur][A].net : 0;
+    if (!n) continue;
+    const r = Number(rates[cur]);
+    if (!(r > 0)) return null;
+    netA += (n / 100) * r;
+  }
   return {
     from: netA >= 0 ? B : A,
     to: netA >= 0 ? A : B,
@@ -141,6 +148,7 @@ export function parseScan(text) {
   const cur = String(o.currency || "").toUpperCase();
   if (cur === "PLN" || cur === "ZŁ" || cur === "ZL") out.currency = "PLN";
   else if (cur === "ILS" || cur === "NIS" || cur === "₪") out.currency = "ILS";
+  else if (cur === "EUR" || cur === "€" || cur === "EURO") out.currency = "EUR";
   if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
   if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
   if (o.place) out.place = String(o.place).slice(0, 100);
