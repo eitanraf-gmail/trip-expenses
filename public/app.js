@@ -11,7 +11,7 @@ const SUBCATEGORIES = {
   "אחר": [],
 }; // same as functions/_lib.js
 const LEGS = ["הלוך", "חזור", "הלוך-חזור"]; // flights only
-const SYM = { PLN: "zł", ILS: "₪", EUR: "€" };
+const SYM = { PLN: "zł", ILS: "₪", EUR: "€", USD: "$" };
 const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -264,10 +264,11 @@ function renderBanner(b) {
   const pl = owesLine(b.balances.PLN, "PLN");
   const il = owesLine(b.balances.ILS, "ILS");
   const eu = b.balances.EUR ? owesLine(b.balances.EUR, "EUR") : null;
-  const lines = [pl, eu, il].filter(Boolean);
+  const us = b.balances.USD ? owesLine(b.balances.USD, "USD") : null;
+  const lines = [pl, eu, us, il].filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${lines.length ? lines.join("<br>") : "מאוזן"}</div>
-    <div class="sub">סה"כ הוצאות בטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.EUR ? ` · ביורו: ${pln(b.totals.EUR, "EUR")}` : ""}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
+    <div class="sub">סה"כ הוצאות בטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.EUR ? ` · ביורו: ${pln(b.totals.EUR, "EUR")}` : ""}${b.totals.USD ? ` · בדולר: ${pln(b.totals.USD, "USD")}` : ""}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}
     ${b.pending && Object.keys(b.pending).length ? `<div class="sub">⏳ ממתין לתשלום (לא ביתרה): ${Object.entries(b.pending).map(([c, v]) => pln(v, c)).join(" · ")}</div>` : ""}`;
 }
@@ -356,7 +357,7 @@ async function renderDaily() {
     const net = d.cumulative[A.key].net;
     const cum = net === 0 ? "מאוזן" : `${esc(nameOf(net > 0 ? B.key : A.key))} חייב/ת ${pln(Math.abs(net), c)}`;
     return `<div class="card">
-      <h3>${d.date} · ${pln(d.total, c)} (${d.count})${c === "ILS" ? " · לפני הטיול" : c === "EUR" ? " · יורו" : ""}</h3>
+      <h3>${d.date} · ${pln(d.total, c)} (${d.count})${c === "ILS" ? " · לפני הטיול" : c === "EUR" ? " · יורו" : c === "USD" ? " · דולר" : ""}</h3>
       <table><tr><th></th><th>שילם</th><th>החלק שלו</th><th>הפרש</th></tr>
       ${[A, B].map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, c)}</td><td>${pln(d.day[u.key].consumed, c)}</td><td>${pln(d.day[u.key].net, c)}</td></tr>`).join("")}
       </table>
@@ -435,12 +436,14 @@ async function renderClose() {
       <input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>
     <label><span>שער מוסכם: ₪ ליורו אחד (רק אם היו הוצאות ביורו)</span>
       <input name="rate_eur" inputmode="decimal" placeholder="למשל 3.9" value="${esc(b.rate_eur ?? "")}"></label>
+    <label><span>שער מוסכם: ₪ לדולר אחד (רק אם היו הוצאות בדולר)</span>
+      <input name="rate_usd" inputmode="decimal" placeholder="למשל 3.6" value="${esc(b.rate_usd ?? "")}"></label>
     <button class="primary" type="submit">חישוב</button>`;
   const s = b.settlement;
-  const parts = `<div class="sub">יתרת זלוטי: ${owesLine(b.balances.PLN, "PLN") || "מאוזן"}<br>${b.balances.EUR ? `יתרת יורו: ${owesLine(b.balances.EUR, "EUR") || "מאוזן"}<br>` : ""}יתרת שקלים: ${owesLine(b.balances.ILS, "ILS") || "מאוזן"}</div>`;
+  const parts = `<div class="sub">יתרת זלוטי: ${owesLine(b.balances.PLN, "PLN") || "מאוזן"}<br>${b.balances.EUR ? `יתרת יורו: ${owesLine(b.balances.EUR, "EUR") || "מאוזן"}<br>` : ""}${b.balances.USD ? `יתרת דולר: ${owesLine(b.balances.USD, "USD") || "מאוזן"}<br>` : ""}יתרת שקלים: ${owesLine(b.balances.ILS, "ILS") || "מאוזן"}</div>`;
   $("#settle").innerHTML = s
     ? (s.ils === 0 ? '<div class="bal">מאוזן — אין העברה</div>' : `<div class="bal">${esc(nameOf(s.from))} מעביר/ה ל${esc(nameOf(s.to))} <b>₪${s.ils.toLocaleString("he-IL")}</b></div>`) + parts
-    : '<div class="sub">הזינו שער (ליורו — רק אם יש יתרה ביורו) כדי לראות סכום סופי בשקלים.</div>' + parts;
+    : '<div class="sub">הזינו שער (ליורו/דולר — רק אם יש בהם יתרה) כדי לראות סכום סופי בשקלים.</div>' + parts;
 }
 $("#rates").addEventListener("submit", async (ev) => {
   ev.preventDefault();

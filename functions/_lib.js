@@ -7,7 +7,7 @@
 //   transfer - payer gave amount to the other (e.g. "I paid Orly back for the flights");
 //              moves the balance only, it is NOT a cost.
 
-export const CURRENCIES = ["PLN", "ILS", "EUR"];
+export const CURRENCIES = ["PLN", "ILS", "EUR", "USD"];
 
 // Payment status. Only "paid" rows move money; "unpaid" / "due" are planned costs shown apart.
 export const STATUSES = ["paid", "unpaid", "due"];
@@ -59,13 +59,13 @@ export function balances(rows, users) {
   return out;
 }
 
-// One final transfer in ILS. rates = { PLN: ILS per 1 PLN, EUR: ILS per 1 EUR }, agreed on closing day.
+// One final transfer in ILS. rates = { PLN, EUR, USD }: ILS per 1 unit, agreed on closing day.
 // A plain number means the PLN rate. A rate is needed only for a currency with a non-zero balance.
 export function settleILS(bals, users, rates) {
   const [A, B] = users.map((u) => u.key);
   if (typeof rates !== "object" || rates === null) rates = { PLN: rates };
   let netA = bals.ILS[A].net / 100;
-  for (const cur of ["PLN", "EUR"]) {
+  for (const cur of ["PLN", "EUR", "USD"]) {
     const n = bals[cur] ? bals[cur][A].net : 0;
     if (!n) continue;
     const r = Number(rates[cur]);
@@ -176,6 +176,7 @@ export function parseScan(text) {
   if (cur === "PLN" || cur === "ZŁ" || cur === "ZL") out.currency = "PLN";
   else if (cur === "ILS" || cur === "NIS" || cur === "₪") out.currency = "ILS";
   else if (cur === "EUR" || cur === "€" || cur === "EURO") out.currency = "EUR";
+  else if (cur === "USD" || cur === "$" || cur === "US$") out.currency = "USD";
   if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
   if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
   if (o.place) out.place = String(o.place).slice(0, 100);

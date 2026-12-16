@@ -78,7 +78,7 @@ test("parseScan: typical model output with prose around JSON", () => {
 });
 test("parseScan: junk and unknown values are dropped", () => {
   assert.equal(parseScan("no json"), null);
-  assert.deepEqual(parseScan('{"amount": -5, "currency":"USD", "category":"food", "place":"X"}'), { place: "X" });
+  assert.deepEqual(parseScan('{"amount": -5, "currency":"GBP", "category":"food", "place":"X"}'), { place: "X" });
   assert.equal(parseScan('{"amount": 12, "currency":"€"}').currency, "EUR");
 });
 
@@ -117,4 +117,14 @@ test("unpaid / due rows stay out of balances, daily and cost", async () => {
   assert.equal(balances(rows, users).PLN.a.net, 500);
   assert.equal(daily(rows, users, "PLN")[0].total, 1000);
   assert.equal(costReport(rows, users).a.PLN.total, 500);
+});
+
+test("settleILS includes USD with its own rate; parseScan reads $", () => {
+  const users = [{ key: "eitan" }, { key: "orly" }];
+  const b = balances([
+    { kind: "expense", payer: "eitan", currency: "USD", amount_grosz: 10000, share_a: 50 }, // orly owes 50 $
+  ], users);
+  assert.equal(settleILS(b, users, { PLN: 0.9 }), null);
+  assert.deepEqual(settleILS(b, users, { USD: 3.6 }), { from: "orly", to: "eitan", ils: 180 });
+  assert.equal(parseScan('{"amount": 80, "currency":"$"}').currency, "USD");
 });
