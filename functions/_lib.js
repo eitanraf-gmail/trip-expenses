@@ -122,10 +122,11 @@ export function costReport(rows, users) {
       c.total += v;
       if (v === amt) c.personal += v; // 100% mine
       c.byCategory[e.category] = (c.byCategory[e.category] || 0) + v;
-      if (e.sub) {
+      if (e.sub || e.leg) {
         const bs = (c.bySub ||= {});
         const cs = (bs[e.category] ||= {});
-        cs[e.sub] = (cs[e.sub] || 0) + v;
+        const sk = [e.sub, e.leg].filter(Boolean).join(" · ");
+        cs[sk] = (cs[sk] || 0) + v;
       }
     }
   }
@@ -140,7 +141,7 @@ export function toGrosz(v) {
 
 // Sub-types per category (optional). Shared by the API, the receipt scan and the UI (copy in public/app.js).
 export const SUBCATEGORIES = {
-  "טיסות": ["כרטיס", "מושבים", "כבודה", "ביטוח"],
+  "טיסות": ["כרטיס", "מושבים", "מזוודה", "ביטוח"],
   "לינה": ["מלון", "דירה"],
   "אוכל": ["סופר", "מאפייה"],
   "מסעדה": ["ארוחה", "קפה", "בר"],
@@ -149,6 +150,9 @@ export const SUBCATEGORIES = {
   "קניות": ["מתנות", "ביגוד"],
   "אחר": [],
 };
+
+// Flight direction (optional), for טיסות only.
+export const LEGS = ["הלוך", "חזור", "הלוך-חזור"];
 
 // ---- receipt scan: turn the model's text answer into safe form fields ----
 const SCAN_CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
@@ -172,6 +176,7 @@ export function parseScan(text) {
   if (SCAN_CATEGORIES.includes(o.category)) {
     out.category = o.category;
     if ((SUBCATEGORIES[o.category] || []).includes(o.sub)) out.sub = o.sub;
+    if (o.category === "טיסות" && LEGS.includes(o.leg)) out.leg = o.leg;
   }
   if (o.description) out.description = String(o.description).slice(0, 200);
   return Object.keys(out).length ? out : null;

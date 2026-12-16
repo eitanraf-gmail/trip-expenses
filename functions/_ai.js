@@ -13,7 +13,8 @@ Return ONLY a JSON object, no other text:
  "time": "HH:MM" or null,
  "place": shop/restaurant name or null,
  "category": one of ["טיסות","לינה","אוכל","מסעדה","תחבורה","אטרקציות","קניות","אחר"],
- "sub": optional sub-type, one of: טיסות→[כרטיס,מושבים,כבודה,ביטוח] לינה→[מלון,דירה] אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד], or null,
+ "sub": optional sub-type, one of: טיסות→[כרטיס,מושבים,מזוודה,ביטוח] לינה→[מלון,דירה] אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד], or null,
+ "leg": for flights only: "הלוך" (outbound), "חזור" (return), "הלוך-חזור" (both) or null,
  "description": up to 6 words in Hebrew describing what was bought}
 Supermarket/Żabka = אוכל. Restaurant/café/bar = מסעדה. Taxi/Uber/Bolt/train/bus/tram = תחבורה.
 Booking confirmation (flight/hotel): amount = total price charged; date = booking/payment date; place = airline or hotel name.`;
