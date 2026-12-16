@@ -34,7 +34,7 @@ async function verifyJwt(token, env) {
   if (!h || !p || !sig) throw new Error("bad token");
   const header = JSON.parse(new TextDecoder().decode(b64urlDecode(h)));
   const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(p)));
-  const jwk = (await getKeys(env.ACCESS_TEAM_DOMAIN)).find((k) => k.kid === header.kid);
+  const jwk = (await getKeys(String(env.ACCESS_TEAM_DOMAIN).trim().replace(/^https?:\/\//, "").replace(/\/.*$/, ""))).find((k) => k.kid === header.kid);
   if (!jwk) throw new Error("unknown key");
   const key = await crypto.subtle.importKey(
     "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]
@@ -44,7 +44,7 @@ async function verifyJwt(token, env) {
   );
   if (!ok) throw new Error("bad signature");
   const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!aud.includes(env.ACCESS_AUD)) throw new Error("bad audience");
+  if (!aud.includes(String(env.ACCESS_AUD).trim())) throw new Error("bad audience");
   if (payload.exp && payload.exp * 1000 < Date.now()) throw new Error("expired");
   return payload;
 }
