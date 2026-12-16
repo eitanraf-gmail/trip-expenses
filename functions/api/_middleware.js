@@ -54,9 +54,19 @@ export async function onRequest(context) {
   let email = null;
   let service = false;
 
+  const url = new URL(request.url);
+  // Changes must come from this app's own pages (blocks cross-site form posts riding on the login cookie).
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== url.origin) return json({ error: "forbidden origin" }, 403);
+  }
+
+  // DEV_USER_EMAIL skips login — honoured only on a local machine, never on the real site.
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (env.DEV_USER_EMAIL && !local && !url.hostname.endsWith(".localhost")) return json({ error: "DEV_USER_EMAIL must not be set in production" }, 500);
   if (env.DEV_USER_EMAIL) {
     // local dev: allow switching user with ?as=<email> to test the invite flow
-    const as = new URL(request.url).searchParams.get("as") || request.headers.get("x-dev-as");
+    const as = url.searchParams.get("as") || request.headers.get("x-dev-as");
     email = (as || env.DEV_USER_EMAIL).toLowerCase();
   } else {
     const token = request.headers.get("Cf-Access-Jwt-Assertion");

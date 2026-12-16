@@ -83,3 +83,4 @@
 - 2026-12-16: tab "קבלות" (last): all attached files; images as thumbnails, PDF with inline preview (iframe) + open in new tab. Receipt GET sends content-disposition inline + nosniff.
 - 2026-12-16: receipts tab lists files in R2 not linked to a live record (GET /receipts) and can attach one (POST /receipts/attach). Version moved to a footer on every tab.
 - 2026-12-16: delete an unlinked receipt file (DELETE /receipts/<key>); refused (409) while a live record points to it. Logged in בקרה.
+- 2026-12-16: security review (docs/SECURITY.md): Origin check on writes, DEV login bypass blocked off-localhost, CSP + security headers.
