@@ -1,6 +1,6 @@
 // Daily summary: what each of us paid, what each consumed, and the running balance.
 // GET /api/summary            -> all days (ILS days = before the trip, PLN days = the trip)
-// GET /api/summary?date=today -> one PLN day + ready-to-send Hebrew text (used by Make for the nightly email)
+// GET /api/summary?date=today|yesterday|YYYY-MM-DD -> one PLN day + ready-to-send Hebrew text (Make nightly email)
 import { json, daily, nextPayer } from "../_lib.js";
 import { listExpenses } from "../_store.js";
 
@@ -8,8 +8,8 @@ const SYM = { PLN: "zł", ILS: "₪" };
 export const fmt = (g, cur = "PLN") =>
   (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 
-function todayIn(tz) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+function dateIn(tz, offsetDays = 0) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() + offsetDays * 86400000));
 }
 
 export function summaryText(day, users, next) {
@@ -39,7 +39,9 @@ export async function onRequestGet({ request, env, data }) {
   if (!date) return json({ days: [...daily(rows, users, "ILS"), ...daily(rows, users, "PLN")] });
 
   const days = daily(rows, users, "PLN");
-  if (date === "today") date = todayIn(env.TIMEZONE || "Europe/Warsaw");
+  const tz = env.TIMEZONE || "Europe/Warsaw";
+  if (date === "today") date = dateIn(tz);
+  if (date === "yesterday") date = dateIn(tz, -1); // nightly run at 00:00 summarizes the day that just ended
   const threshold = Math.round(Number(env.NEXT_PAYER_THRESHOLD_PLN || 100) * 100);
   let day = days.find((d) => d.date === date);
   if (!day) {
