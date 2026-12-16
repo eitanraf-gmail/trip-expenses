@@ -450,6 +450,9 @@ $("#receiptFile").addEventListener("change", async (ev) => {
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
+    // Let the user open what was stored, before saving the record
+    $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
+    $("#pdfName").classList.remove("hidden");
     if (r.scan) {
       fillFromScan(r.scan);
       st.textContent = "מולא מהקבלה ✓ — בדקו את הסכום ושמרו";
