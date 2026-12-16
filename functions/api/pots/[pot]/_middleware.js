@@ -20,6 +20,10 @@ export async function onRequest(context) {
 
   // Everything except invites needs both partners (the balance is between two people)
   const path = new URL(request.url).pathname;
-  if (members.length < 2 && !path.endsWith("/invites")) return json({ error: "waiting_for_partner" }, 409);
+  // Before the partner joins: read-only preview with a placeholder partner, no writes.
+  if (members.length < 2 && !path.endsWith("/invites")) {
+    if (request.method !== "GET") return json({ error: "waiting_for_partner" }, 409);
+    data.users = [...members, { key: "pending", name: "שותף/ה (ממתין/ה)", role: "member" }];
+  }
   return context.next();
 }

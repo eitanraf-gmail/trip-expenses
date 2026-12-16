@@ -4,7 +4,7 @@ const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null;
+let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false;
 const state = { kind: "expense", currency: "PLN", payer: null, split: "half", category: "אוכל", method: "card" };
 
 const DEV_AS = new URLSearchParams(location.search).get("as"); // local dev only (server ignores it in production)
@@ -17,7 +17,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw new Error(data.error === "waiting_for_partner" ? "תצוגה מקדימה — אפשר לשמור רק אחרי שהשותף/ה מצטרף/ת" : data.error || res.statusText);
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
@@ -503,13 +503,15 @@ async function gateInvitePartner() {
       <button type="button" class="primary" id="copyInv">העתקת הודעה עם הלינק</button>
       <a class="button wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg(link))}">שליחה בוואטסאפ</a>
       <button type="button" id="newInv">לינק חדש (מבטל את הקודם)</button>
-      <button type="button" id="recheck">בדיקה אם הצטרף/ה</button>`
+      <button type="button" id="recheck">בדיקה אם הצטרף/ה</button>
+      <button type="button" id="preview">הצצה בממשק (בלי שמירה)</button>`
     : `<button type="button" class="primary" id="newInv">יצירת לינק הזמנה</button>`}
     <div class="msg"></div></div>`);
   $("#newInv").addEventListener("click", async () => {
     try { await api(P("/invites"), { method: "POST" }); gateInvitePartner(); } catch (e) { gateError(e); }
   });
   $("#recheck")?.addEventListener("click", () => boot());
+  $("#preview")?.addEventListener("click", () => { PREVIEW = true; boot(); });
   $("#copyInv")?.addEventListener("click", async (ev) => {
     const text = msg(link);
     let ok = false;
@@ -563,7 +565,8 @@ async function boot() {
 
   USERS = POT.members;
   ME = { key: String(INFO.me.id), name: INFO.me.name };
-  if (USERS.length < 2) return gateInvitePartner();
+  if (USERS.length < 2 && !PREVIEW) return gateInvitePartner();
+  if (USERS.length < 2) USERS = [...USERS, { key: "pending", name: "שותף/ה (ממתין/ה)", role: "member" }];
 
   gate.classList.add("hidden");
   $("#app").classList.remove("hidden");
@@ -574,5 +577,9 @@ async function boot() {
   setDayBtn();
   showTab("add");
   await refresh();
+  if (USERS.some((u) => u.key === "pending")) {
+    $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">תצוגה מקדימה — שמירה תיפתח כשהשותף/ה יצטרף/ו. <a href="#" id="backInv">חזרה להזמנה</a></div>`);
+    $("#backInv").addEventListener("click", (e) => { e.preventDefault(); PREVIEW = false; $("#app").classList.add("hidden"); gate.classList.remove("hidden"); boot(); });
+  }
 }
 boot();
