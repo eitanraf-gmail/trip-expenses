@@ -96,6 +96,7 @@ function resetForm() {
   const f = $("#form");
   f.reset();
   f.id.value = "";
+  clearReceipt();
   const n = now();
   f.date.value = n.date;
   f.time.value = n.time;
@@ -118,6 +119,7 @@ function resetForm() {
 function editExpense(e) {
   const f = $("#form");
   f.id.value = e.id;
+  clearReceipt(); // an existing receipt stays attached on the server (COALESCE)
   f.amount.value = (e.amount_grosz / 100).toFixed(2);
   f.place.value = e.place;
   f.description.value = e.description;
@@ -149,6 +151,7 @@ $("#form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   const body = {
+    receipt_key: f.receipt_key.value || null,
     kind: state.kind,
     currency: state.currency,
     amount: f.amount.value,
@@ -227,7 +230,7 @@ function renderList() {
     }
     const split = { half: "חצי-חצי", payer: "אישי", other: "כולו של " + nameOf(other(e.payer)), custom: `${nameOf(USERS[0].key)} ${e.share_a}%` }[splitFromExpense(e)];
     html += `<div class="item" data-id="${e.id}">
-      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)} ${e.method === "cash" ? "· מזומן" : ""}</div>
+      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)} ${e.method === "cash" ? "· מזומן" : ""}</div>
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
       <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
     </div>`;
@@ -247,8 +250,43 @@ $("#items").addEventListener("click", async (ev) => {
 });
 
 // ---------- daily ----------
+// ---------- day view (calendar) ----------
+const DAYS_HE = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+function dayLabel(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return `יום ${DAYS_HE[dt.getDay()]} ${d}.${m}`;
+}
+function setDayBtn() { $("#dayBtn").textContent = dayLabel(now().date) + " · תיעוד לפי יום"; }
+$("#dayBtn").addEventListener("click", () => {
+  $("#dayPick").value = $("#dayPick").value || now().date;
+  showTab("daily");
+  try { $("#dayPick").showPicker(); } catch {}
+});
+$("#dayPick").addEventListener("change", () => renderDayView());
+
+function renderDayView(days) {
+  const date = $("#dayPick").value || now().date;
+  const list = EXPENSES.filter((e) => e.date === date).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  const [A, B] = USERS;
+  const d = (days || window.__days || []).find((x) => x.date === date && x.currency === "PLN") ||
+            (days || window.__days || []).find((x) => x.date === date);
+  let html = `<div class="card"><h3>${esc(dayLabel(date))} · ${date}</h3>`;
+  if (!list.length) html += '<div class="sub">אין רשומות ביום הזה.</div>';
+  else {
+    if (d) html += `<table><tr><th></th><th>שילם</th><th>החלק שלו</th></tr>
+      ${[A, B].map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td><td>${pln(d.day[u.key].consumed, d.currency)}</td></tr>`).join("")}</table>`;
+    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(other(e.payer))) + " (החזר)" : ""}</div>
+      <div class="l2">${esc(e.category)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
+  }
+  $("#dayView").innerHTML = html + "</div>";
+}
+
 async function renderDaily() {
   const { days } = await api(P("/summary"));
+  window.__days = days;
+  if (!$("#dayPick").value) $("#dayPick").value = now().date;
+  renderDayView(days);
   if (!days.length) return ($("#days").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   const [A, B] = USERS;
   $("#days").innerHTML = days.slice().reverse().map((d) => {
@@ -299,6 +337,67 @@ $("#rates").addEventListener("submit", async (ev) => {
   try { await api(P("/settings"), { method: "PUT", body }); await renderClose(); }
   catch (e) { alert(e.message); }
 });
+
+// ---------- receipt photo / screenshot ----------
+function clearReceipt() {
+  $("#form").receipt_key.value = "";
+  $("#receiptFile").value = "";
+  $("#receiptPreview").classList.add("hidden");
+  $("#receiptBtn").classList.remove("hidden");
+}
+$("#receiptClear").addEventListener("click", clearReceipt);
+
+// Shrink the photo on the phone before upload (faster on mobile data, cheaper AI)
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+  } catch {
+    return /^image\/(jpeg|png|webp)$/.test(file.type) ? file : null;
+  }
+}
+
+$("#receiptFile").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const blob = await shrink(file);
+  if (!blob) return flash("פורמט תמונה לא נתמך", true);
+  $("#receiptBtn").classList.add("hidden");
+  $("#receiptPreview").classList.remove("hidden");
+  $("#receiptPreview img").src = URL.createObjectURL(blob);
+  const st = $("#scanStatus");
+  st.textContent = "מעלה וקורא את הקבלה…";
+  try {
+    const headers = { "content-type": blob.type || "image/jpeg" };
+    if (DEV_AS) headers["x-dev-as"] = DEV_AS;
+    const res = await fetch(P("/receipts"), { method: "POST", headers, body: blob });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    $("#form").receipt_key.value = r.key;
+    if (r.scan) {
+      fillFromScan(r.scan);
+      st.textContent = "מולא מהקבלה ✓ — בדקו את הסכום ושמרו";
+    } else st.textContent = "הקבלה נשמרה. לא הצלחתי לקרוא אותה — מלאו ידנית";
+  } catch (e) {
+    st.textContent = "שגיאה בהעלאה: " + e.message;
+  }
+});
+
+function fillFromScan(s) {
+  const f = $("#form");
+  if (s.amount) f.amount.value = s.amount.toFixed(2);
+  if (s.currency) { state.currency = s.currency; setSeg($("#currency"), "currency", s.currency); }
+  if (s.date) f.date.value = s.date;
+  if (s.time) f.time.value = s.time;
+  if (s.place) f.place.value = s.place;
+  if (s.description) f.description.value = s.description;
+  if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); }
+  updateKind();
+}
 
 // ---------- members (close tab) ----------
 function renderMembers() {
@@ -472,6 +571,7 @@ async function boot() {
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
   resetForm();
   renderMembers();
+  setDayBtn();
   showTab("add");
   await refresh();
 }

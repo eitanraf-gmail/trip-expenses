@@ -69,3 +69,13 @@ test("daily per currency with running balance", () => {
   assert.equal(d[0].cumulative.orly.net, 15000);
   assert.equal(d[1].cumulative.orly.net, 10000);
 });
+
+import { parseScan } from "../functions/_lib.js";
+test("parseScan: typical model output with prose around JSON", () => {
+  const t = 'Here is the data:\n{"amount": "48,90", "currency": "PLN", "date": "2026-12-17", "time": "9:05", "place": "Żabka", "category": "אוכל", "description": "מים וחטיפים"}';
+  assert.deepEqual(parseScan(t), { amount: 48.9, currency: "PLN", date: "2026-12-17", time: "09:05", place: "Żabka", category: "אוכל", description: "מים וחטיפים" });
+});
+test("parseScan: junk and unknown values are dropped", () => {
+  assert.equal(parseScan("no json"), null);
+  assert.deepEqual(parseScan('{"amount": -5, "currency":"EUR", "category":"food", "place":"X"}'), { place: "X" });
+});

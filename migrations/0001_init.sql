@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   category     TEXT    NOT NULL DEFAULT 'אחר',
   method       TEXT    NOT NULL DEFAULT 'card',  -- card | cash
   description  TEXT    NOT NULL DEFAULT '',
+  receipt_key  TEXT,                            -- R2 object key of the receipt photo (optional)
   created_by   TEXT    NOT NULL,
   created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_by   TEXT,

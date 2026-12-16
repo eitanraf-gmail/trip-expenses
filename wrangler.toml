@@ -8,6 +8,13 @@ binding = "DB"
 database_name = "trip-expenses"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from Cloudflare dashboard > D1
 
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "trip-expenses-receipts"
+
+[ai]
+binding = "AI"
+
 [vars]
 TIMEZONE = "Europe/Warsaw"
 NEXT_PAYER_THRESHOLD_PLN = "100"

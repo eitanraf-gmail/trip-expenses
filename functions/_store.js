@@ -42,7 +42,7 @@ export function cleanName(v) {
 }
 
 // Validate expense input from the client. Returns [row, error].
-export function validate(body, users) {
+export function validate(body, users, potId) {
   const keys = users.map((u) => u.key);
   const amount = toGrosz(body.amount);
   if (amount == null) return [null, "סכום לא תקין"];
@@ -57,7 +57,9 @@ export function validate(body, users) {
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
-  return [{ kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, method, description }, null];
+  const rk = String(body.receipt_key || "");
+  const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
+  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, method, description }, null];
 }
 
 export function newToken() {

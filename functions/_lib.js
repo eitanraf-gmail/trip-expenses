@@ -125,3 +125,26 @@ export function toGrosz(v) {
   if (!Number.isFinite(n) || n <= 0 || n > 1e7) return null;
   return Math.round(n * 100);
 }
+
+// ---- receipt scan: turn the model's text answer into safe form fields ----
+const SCAN_CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
+
+export function parseScan(text) {
+  const m = String(text || "").match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let o;
+  try { o = JSON.parse(m[0]); } catch { return null; }
+  const out = {};
+  const rawAmt = String(o.amount ?? o.total ?? "").trim();
+  const amt = rawAmt.startsWith("-") ? NaN : Number(rawAmt.replace(/[^\d.,]/g, "").replace(",", "."));
+  if (amt > 0 && amt < 1e6) out.amount = Math.round(amt * 100) / 100;
+  const cur = String(o.currency || "").toUpperCase();
+  if (cur === "PLN" || cur === "ZŁ" || cur === "ZL") out.currency = "PLN";
+  else if (cur === "ILS" || cur === "NIS" || cur === "₪") out.currency = "ILS";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
+  if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
+  if (o.place) out.place = String(o.place).slice(0, 100);
+  if (SCAN_CATEGORIES.includes(o.category)) out.category = o.category;
+  if (o.description) out.description = String(o.description).slice(0, 200);
+  return Object.keys(out).length ? out : null;
+}

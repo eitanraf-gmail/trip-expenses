@@ -10,7 +10,8 @@
 <body>
   <header>
     <div class="title">קופה משותפת<span id="potName"></span></div>
-    <div class="who"><select id="potSel" class="hidden" aria-label="בחירת קופה"></select> <span id="who"></span></div>
+    <div class="who"><select id="potSel" class="hidden" aria-label="בחירת קופה"></select> <span id="who"></span>
+      <a id="logout" class="logout" href="/cdn-cgi/access/logout">יציאה</a></div>
   </header>
 
   <!-- Gate: join by invite / first-time name / create pot / invite partner / no access -->
@@ -18,6 +19,7 @@
 
   <div id="app" class="hidden">
   <section id="banner" class="banner" aria-live="polite"></section>
+  <button type="button" id="dayBtn" class="daybtn" aria-label="תיעוד לפי יום"></button>
 
   <nav class="tabs" role="tablist">
     <button data-tab="add" class="active">הוספה</button>
@@ -32,6 +34,12 @@
     <section id="tab-add" class="tab active">
       <form id="form" autocomplete="off">
         <input type="hidden" name="id">
+        <input type="hidden" name="receipt_key">
+        <label class="receipt-btn" id="receiptBtn">
+          <input type="file" id="receiptFile" accept="image/*" hidden>
+          <span id="receiptLabel">צילום קבלה / צילום מסך — ימולא אוטומטית</span>
+        </label>
+        <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
           <button type="button" data-kind="expense" class="on">הוצאה</button>
           <button type="button" data-kind="transfer">החזר כסף בינינו</button>
@@ -98,6 +106,9 @@
 
     <!-- DAILY -->
     <section id="tab-daily" class="tab">
+      <label class="daypick"><span>יום</span><input type="date" id="dayPick"></label>
+      <div id="dayView"></div>
+      <h3>כל הימים</h3>
       <div id="days"></div>
     </section>
 
