@@ -25,8 +25,8 @@ Return ONLY a JSON object, no other text:
  "date": "YYYY-MM-DD" or null,
  "time": "HH:MM" or null,
  "place": shop/restaurant name or null,
- "category": one of ["טיסות","לינה","אוכל","מסעדה","תחבורה","אטרקציות","קניות","אחר"],
- "sub": optional sub-type, one of: טיסות→[כרטיס,מושבים,מזוודה,ביטוח] לינה→[מלון,דירה] אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד], or null,
+ "category": one of ["טיסות","לינה","אוכל","מסעדה","תחבורה","אטרקציות","קניות","חבילה","אחר"] (חבילה = one price for flight + hotel together),
+ "sub": optional sub-type, one of: טיסות→[כרטיס,מושבים,מזוודה,ביטוח] לינה→[מלון,דירה] אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד] חבילה→[טיסה+מלון,טיסה+רכב,אחר], or null,
  "use_date": "YYYY-MM-DD" when the service is used (flight date, hotel check-in, event date) if different from the payment date, else null,
  "leg": for flights only: "הלוך" (outbound), "חזור" (return), "הלוך-חזור" (both) or null,
  "description": up to 6 words in Hebrew describing what was bought}

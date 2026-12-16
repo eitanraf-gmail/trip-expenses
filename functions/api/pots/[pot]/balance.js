@@ -1,4 +1,4 @@
-import { json, balances, settleILS, nextPayer } from "../../../_lib.js";
+import { json, balances, settleILS, nextPayer, isPaid } from "../../../_lib.js";
 import { listExpenses, getSettings } from "../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
@@ -8,10 +8,16 @@ export async function onRequestGet({ env, data }) {
   const bals = balances(rows, users);
   const threshold = Math.round(Number(env.NEXT_PAYER_THRESHOLD_PLN || 100) * 100);
   const totals = {};
-  for (const e of rows) if (e.kind !== "transfer") totals[e.currency] = (totals[e.currency] || 0) + e.amount_grosz;
+  const pending = {}; // not paid yet: planned costs, outside the balance
+  for (const e of rows) {
+    if (e.kind === "transfer") continue;
+    const t = isPaid(e) ? totals : pending;
+    t[e.currency] = (t[e.currency] || 0) + e.amount_grosz;
+  }
   return json({
     balances: bals,
     totals,
+    pending,
     nextPayer: nextPayer(bals.PLN, users, threshold),
     rate: settings.rate ?? null,
     rate_eur: settings.rate_eur ?? null,

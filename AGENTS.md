@@ -20,3 +20,5 @@ and Codex cloud. **GitHub is the single source of truth.** Always `git pull` bef
 
 ## Run
 `npm install && npm run setup:local && npm run db:local && npm run dev` → http://localhost:8788
+
+- לפני כל commit: `npm run stamp` (מעדכן public/version.json — מספר הגרסה שמוצג בלשונית בקרה).

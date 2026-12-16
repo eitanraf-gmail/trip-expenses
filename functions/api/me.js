@@ -7,6 +7,7 @@ export async function onRequestGet({ env, data }) {
     email: data.email,
     isAdmin: data.isAdmin,
     me: data.me,
+    commit: (env.CF_PAGES_COMMIT_SHA || "").slice(0, 7) || null,
     pots: data.me ? await myPots(env, data.me.id) : [],
   });
 }

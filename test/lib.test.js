@@ -106,3 +106,15 @@ test("costReport breaks a category down by sub-type; scan keeps only a valid sub
   assert.equal(parseScan2('{"amount":10,"category":"טיסות","sub":"מושבים"}').sub, "מושבים");
   assert.equal(parseScan2('{"amount":10,"category":"טיסות","sub":"קפה"}').sub, undefined);
 });
+
+test("unpaid / due rows stay out of balances, daily and cost", async () => {
+  const { balances, daily, costReport } = await import("../functions/_lib.js");
+  const users = [{ key: "a", name: "A" }, { key: "b", name: "B" }];
+  const rows = [
+    { kind: "expense", payer: "a", currency: "PLN", amount_grosz: 1000, share_a: 50, date: "2026-12-17", status: "paid", category: "אוכל" },
+    { kind: "expense", payer: "a", currency: "PLN", amount_grosz: 9000, share_a: 50, date: "2026-12-17", status: "due", category: "לינה" },
+  ];
+  assert.equal(balances(rows, users).PLN.a.net, 500);
+  assert.equal(daily(rows, users, "PLN")[0].total, 1000);
+  assert.equal(costReport(rows, users).a.PLN.total, 500);
+});

@@ -9,6 +9,10 @@
 
 export const CURRENCIES = ["PLN", "ILS", "EUR"];
 
+// Payment status. Only "paid" rows move money; "unpaid" / "due" are planned costs shown apart.
+export const STATUSES = ["paid", "unpaid", "due"];
+export const isPaid = (e) => !e.status || e.status === "paid";
+
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -31,6 +35,7 @@ export function balance(rows, users) {
   const [A, B] = users.map((u) => u.key);
   const r = emptyLedger(users);
   for (const e of rows) {
+    if (!isPaid(e)) continue;
     const amt = Number(e.amount_grosz);
     const other = e.payer === A ? B : A;
     if (e.kind === "transfer") {
@@ -83,7 +88,7 @@ export function nextPayer(ledger, users, thresholdGrosz) {
 
 // Per-day summary for one currency, with running balance.
 export function daily(rows, users, currency = "PLN") {
-  rows = rows.filter((e) => (e.currency || "PLN") === currency);
+  rows = rows.filter((e) => (e.currency || "PLN") === currency && isPaid(e));
   const byDay = new Map();
   for (const e of rows) {
     if (!byDay.has(e.date)) byDay.set(e.date, []);
@@ -112,7 +117,7 @@ export function costReport(rows, users) {
   const rep = {};
   for (const u of users) rep[u.key] = {};
   for (const e of rows) {
-    if (e.kind === "transfer") continue;
+    if (e.kind === "transfer" || !isPaid(e)) continue;
     const cur = e.currency || "PLN";
     const amt = Number(e.amount_grosz);
     const consA = Math.round((amt * Number(e.share_a)) / 100);
@@ -148,6 +153,7 @@ export const SUBCATEGORIES = {
   "תחבורה": ["מונית/Bolt", "רכבת", "תחבורה ציבורית", "השכרת רכב"],
   "אטרקציות": ["כניסה", "סיור"],
   "קניות": ["מתנות", "ביגוד"],
+  "חבילה": ["טיסה+מלון", "טיסה+רכב", "אחר"],
   "אחר": [],
 };
 
@@ -155,7 +161,7 @@ export const SUBCATEGORIES = {
 export const LEGS = ["הלוך", "חזור", "הלוך-חזור"];
 
 // ---- receipt scan: turn the model's text answer into safe form fields ----
-const SCAN_CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
+const SCAN_CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "חבילה", "אחר"];
 
 export function parseScan(text) {
   const m = String(text || "").match(/\{[\s\S]*\}/);

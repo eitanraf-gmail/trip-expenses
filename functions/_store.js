@@ -1,7 +1,7 @@
 // D1 access helpers.
-import { toGrosz, CURRENCIES, SUBCATEGORIES, LEGS } from "./_lib.js";
+import { toGrosz, CURRENCIES, SUBCATEGORIES, LEGS, STATUSES } from "./_lib.js";
 
-export const CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
+export const CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "חבילה", "אחר"];
 export const METHODS = ["card", "cash"];
 export const MAX_MEMBERS = 2; // balance logic is for two people
 export const INVITE_HOURS = 48;
@@ -29,9 +29,13 @@ let schemaOk = false;
 export async function ensureSchema(env) {
   if (schemaOk) return;
   const { results } = await env.DB.prepare("PRAGMA table_info(expenses)").all();
-  for (const col of ["sub", "leg", "use_date"]) {
+  for (const col of ["sub", "leg", "use_date", "booking"]) {
     if (results.some((c) => c.name === col)) continue;
     try { await env.DB.prepare(`ALTER TABLE expenses ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); }
+    catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
+  }
+  if (!results.some((c) => c.name === "status")) {
+    try { await env.DB.prepare("ALTER TABLE expenses ADD COLUMN status TEXT NOT NULL DEFAULT 'paid'").run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
   }
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS events (
@@ -77,17 +81,21 @@ export function validate(body, users, potId) {
   if (!Number.isInteger(share) || share < 0 || share > 100) return [null, "חלוקה לא תקינה"];
   const kind = body.kind === "transfer" ? "transfer" : "expense";
   const currency = CURRENCIES.includes(body.currency) ? body.currency : "PLN";
-  const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(body.category) ? body.category : "אחר";
+  // A category outside the list is a user-made one (typed under "אחר"); it becomes a button in the UI.
+  const custom = String(body.category || "").trim().replace(/\s+/g, " ").slice(0, 30);
+  const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(custom) ? custom : custom.length >= 2 && custom !== "החזר" ? custom : "אחר";
   const method = METHODS.includes(body.method) ? body.method : "card";
   const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
   const use_date = kind !== "transfer" && /^\d{4}-\d{2}-\d{2}$/.test(body.use_date || "") ? body.use_date : "";
+  const status = kind !== "transfer" && STATUSES.includes(body.status) ? body.status : "paid";
+  const booking = kind === "transfer" ? "" : String(body.booking || "").trim().replace(/\s+/g, " ").slice(0, 60);
   const leg = category === "טיסות" && LEGS.includes(body.leg) ? body.leg : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
-  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, sub, leg, use_date, method, description }, null];
+  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, sub, leg, use_date, status, booking, method, description }, null];
 }
 
 export function newToken() {
