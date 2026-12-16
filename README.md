@@ -1,52 +1,57 @@
-# trip-expenses — קופה משותפת לטיול
+# trip-expenses — קופה משותפת לטיול · Shared Trip Wallet
 
-אפליקציית ווב (מובייל) לשני משתמשים: תיעוד הוצאות, יתרה יומית, עלות אישית וסגירת חשבון.
-אפיון והחלטות: [docs/SPEC.md](docs/SPEC.md) · אוטומציות Make: [make/README.md](make/README.md)
+**Case study:** [עברית](docs/portfolio/index.html) · [English](docs/portfolio/index.en.html)
 
-**Stack:** Cloudflare Pages + Pages Functions · D1 · Cloudflare Access · Make (אופציונלי)
+<p>
+<img src="docs/portfolio/img/01-home.png" width="200" alt="balance">
+<img src="docs/portfolio/img/06-booking.png" width="200" alt="booking">
+<img src="docs/portfolio/img/07-close.png" width="200" alt="settle">
+<img src="docs/portfolio/img/09-log.png" width="200" alt="audit log">
+</p>
 
-## התקנה — הכול מהטלפון, פעם אחת (~20 דק')
+**עברית.** אפליקציית ווב לטלפון (PWA) לשני אנשים בטיול:
+- רישום הוצאות בזלוטי, ביורו, בדולר ובשקלים, כל מטבע ביתרה נפרדת.
+- קריאת קבלות (תמונה או PDF) בעזרת AI.
+- יתרה מתעדכנת: מי חייב למי.
+- דוח יומי, עלות אישית ושיוך להזמנות.
+- סגירת חשבון בהעברה אחת בשקלים, לפי שער מוסכם.
 
-### 1. מסד נתונים (D1)
-1. dash.cloudflare.com › Storage & Databases › **D1** › Create › שם: `trip-expenses`.
-2. בתוך ה-DB › **Console** › הדבק את כל `migrations/0001_init.sql` › Execute.
+**English.** A mobile web app (PWA) for two travellers:
+- Expenses in PLN, EUR, USD and ILS, with a separate ledger for each currency.
+- AI receipt reading (image or PDF).
+- A live "who owes whom" balance.
+- A daily view, personal cost reports and booking cards.
+- Settlement as a single ILS transfer at an agreed rate.
 
-### 2. אתר (Pages)
-1. Workers & Pages › Create › **Pages** › Connect to Git › בחר את ה-repo `trip-expenses`.
-2. Framework: None · Build command: ריק · Build output directory: `public` › Deploy.
-3. Settings › **Bindings** › Add › D1 database › Variable name: `DB` › database: `trip-expenses`.
-4. Settings › **Variables and Secrets** (Production):
-   - `USERS` = `[{"key":"eitan","name":"איתן","email":"<המייל שלך>"},{"key":"orly","name":"אורלי","email":"<המייל של אורלי>"}]`
-   - `ACCESS_TEAM_DOMAIN` = `<team>.cloudflareaccess.com` (שלב 3)
-   - `ACCESS_AUD` = Application Audience tag (שלב 3)
-5. Deployments › Retry deployment (כדי שההגדרות ייכנסו).
+**Stack:** Cloudflare Pages + Functions · D1 · R2 · Workers AI · Cloudflare Access · Make (nightly summary, being set up)
 
-### 3. הזדהות (Access)
-1. Zero Trust › Settings › Authentication › ודא ש-**One-time PIN** פעיל.
-2. Access › Applications › Add › **Self-hosted** › Domain: `trip-expenses.pages.dev` (ועוד אחד: `*.trip-expenses.pages.dev` לתצוגות מקדימות).
-3. Policy: Action **Allow** › Include › **Emails** › שני המיילים.
-4. בהגדרות האפליקציה העתק **Application Audience (AUD) Tag** → `ACCESS_AUD`. שם הצוות מופיע ב-Zero Trust › Settings › Custom Pages → `ACCESS_TEAM_DOMAIN`.
+## Docs
+- [docs/SPEC.md](docs/SPEC.md): specification and decision log.
+- [docs/SECURITY.md](docs/SECURITY.md): security and privacy review.
+- [make/README.md](make/README.md): Make automations.
+- [AGENTS.md](AGENTS.md): rules for coding agents. For example, run `npm run stamp` before each commit.
 
-### 4. שליחה לאורלי
-שולחים את `https://trip-expenses.pages.dev`. היא מזינה את הג'ימייל שלה, מקבלת קוד, ונכנסת. מומלץ "הוסף למסך הבית".
+## Setup (Cloudflare)
+1. **D1** database `trip-expenses`. Run `migrations/0001_init.sql`. Later columns and tables are added automatically.
+2. **R2** bucket for receipts.
+3. **Pages** project connected to this repo:
+   - Build output directory: `public`.
+   - Bindings: `DB` (D1), `RECEIPTS` (R2), `AI` (Workers AI).
+   - Variables: `ADMIN_EMAIL`, `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN`.
+   - Optional variables: `MAKE_CLIENT_ID`, `AI_MODEL`, `AI_TEXT_MODEL`.
+4. **Access** self-hosted application on the Pages domain:
+   - Policy: Allow, verified email (one-time PIN / Google), 24h session.
+   - The app verifies the Access JWT on every API call, and authorizes per pot.
+5. The admin creates a pot and sends the partner a one-time invite link.
 
-## פיתוח מקומי (VS Code)
+## Local development
 ```bash
 npm install
-npm run setup:local   # creates wrangler.toml + .dev.vars from the examples
+npm run setup:local   # wrangler.toml + .dev.vars from the examples (not committed)
 npm run db:local
-npm run dev        # http://localhost:8788
-npm test           # בדיקות חישוב
+npm run dev
+npm test
 ```
+`DEV_USER_EMAIL` in `.dev.vars` skips login. It only works on localhost.
 
-## API
-| Method | Path | |
-|---|---|---|
-| GET | /api/me | המשתמש המחובר |
-| GET/POST | /api/expenses | רשימה / הוספה (`kind`: expense/transfer, `currency`: PLN/ILS) |
-| PUT/DELETE | /api/expenses/:id | עריכה / מחיקה רכה |
-| GET | /api/balance | יתרות לפי מטבע, הבא בתור, סגירה |
-| GET | /api/summary[?date=today] | סיכום יומי (+ טקסט למייל) |
-| GET | /api/report | עלות לכל משתמש לפי קטגוריה |
-| PUT | /api/settings | `rate` — שער מוסכם לסגירה |
-| GET | /api/export | CSV |
+No real emails or secrets in this repo: they are set as Cloudflare variables.

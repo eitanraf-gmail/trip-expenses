@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared Trip Wallet — Case Study</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body><div class="wrap">
+<a class="lang" href="index.html">עברית</a>
+<h1>Shared Trip Wallet: a multi-currency expense app for two people</h1>
+<div class="tags">Case Study · Cloudflare Pages · D1 · R2 · Workers AI · Access · Make · PWA</div>
+
+<p class="lead">Two people travel together and take turns paying, in zloty, euro, dollars and shekels. The app records every expense from the phone and reads receipts with AI. It shows who owes whom at any moment. At the end of the trip it computes <b>one transfer in shekels</b> at an agreed rate.</p>
+
+<div class="kpis">
+  <div class="kpi"><b>4</b><span>currencies, each with its own balance</span></div>
+  <div class="kpi"><b>1</b><span>transfer in ₪ to settle up</span></div>
+  <div class="kpi"><b>100%</b><span>of changes logged in an audit trail</span></div>
+  <div class="kpi"><b>17</b><span>automated tests on the money logic</span></div>
+</div>
+
+<h2>The challenge</h2>
+<ul>
+  <li>On a trip for two, each person pays in turn: sometimes one, sometimes the other, sometimes each for themselves. After a few days nobody knows who owes whom.</li>
+  <li>Some costs are paid in advance in shekels or euro (flights, hotel, seats). Others are paid in zloty during the trip.</li>
+  <li>Converting each expense at that day's rate causes rounding drift and arguments. The two need one agreed rate, on settlement day.</li>
+  <li>Receipts get lost. There is no record of when something was paid and when it will be used.</li>
+</ul>
+
+<h2>The solution</h2>
+<div class="flow">
+  <span>Receipt photo / PDF</span><i>→</i><span>Workers AI reads amount, currency, category</span><i>→</i><span>user confirms</span><i>→</i><span>D1 + R2</span><i>→</i><span>balance per currency</span><i>→</i><span>settle: one ₪ transfer</span>
+</div>
+<table>
+  <tr><th>#</th><th>Step</th><th>What happens</th></tr>
+  <tr><td>1</td><td>Sign-in</td><td>Cloudflare Access: one-time email code or Google. The partner joins through a single-use invite link, so the owner never types the partner's email.</td></tr>
+  <tr><td>2</td><td>Record</td><td>Each record holds:
+    <ul>
+      <li>amount, currency and who paid</li>
+      <li>the split: half each, personal, a custom %, or each paid their own</li>
+      <li>category and sub-type, plus flight direction</li>
+      <li>payment date and use date</li>
+      <li>payment status and a link to a booking</li>
+    </ul></td></tr>
+  <tr><td>3</td><td>Receipt</td><td>The image or PDF is stored in R2. A vision model pre-fills the form. If a model is retired, the next one in a fallback list is used automatically.</td></tr>
+  <tr><td>4</td><td>Balance</td><td>The header shows who owes whom per currency. A "we settled" button opens a pre-filled transfer.</td></tr>
+  <tr><td>5</td><td>Reports</td><td>
+    <ul>
+      <li>Daily view: spent today, plus prepaid items used today.</li>
+      <li>Personal cost by category.</li>
+      <li>One card per booking: package, seats, city tax.</li>
+    </ul></td></tr>
+  <tr><td>6</td><td>Settle</td><td>Enter an agreed rate per currency. The app shows a single transfer in shekels.</td></tr>
+  <tr><td>7</td><td>Automation</td><td>An API is ready for Make: a nightly summary at midnight Warsaw time and a sheet export, through a read-only service token. The scenario itself is still being set up.</td></tr>
+</table>
+
+<h2>Design decisions</h2>
+<ul>
+  <li><b>Separate ledger per currency.</b> Nothing is converted until settlement, so balances don't move with exchange rates.</li>
+  <li><b>Transfers are not costs.</b> A transfer between partners changes the balance but not anyone's personal cost.</li>
+  <li><b>"Paid" vs "due".</b> A future charge (e.g. city tax at check-out) is shown but kept out of the balance until it is marked paid.</li>
+  <li><b>Integer minor units.</b> All amounts are stored in agorot or grosz, so there are no rounding errors.</li>
+  <li><b>AI with guard-rails.</b> The model only pre-fills a form that the user confirms. If the scan fails, the receipt is still saved and the user fills the form in by hand. The technical reason is logged.</li>
+  <li><b>Record before the partner joins.</b> Expenses go to a placeholder partner. They move to the real partner automatically when the partner accepts the invite.</li>
+</ul>
+
+<h2>Privacy &amp; security</h2>
+<ul>
+  <li>Sign-in is through Cloudflare Access. The server re-verifies the Access JWT on every API call.</li>
+  <li>Access is per pot: only its members can read it. The Make token is read-only.</li>
+  <li>Invites use a 192-bit random token. Each invite expires, can be used once, and admits at most 2 members.</li>
+  <li>Files are stored privately. Only some file types are allowed, with size limits. A file linked to a record cannot be deleted.</li>
+  <li>Protection against XSS and cross-site requests, plus a Content-Security-Policy.</li>
+  <li>An audit log records every action, including failures. Deletes are soft.</li>
+  <li>No emails or keys in the code: they live in Cloudflare environment variables.</li>
+</ul>
+
+<h2>Stack</h2>
+<table>
+  <tr><th>Component</th><th>Role</th></tr>
+  <tr><td>Cloudflare Pages + Functions</td><td>Mobile-first UI (PWA) and API</td></tr>
+  <tr><td>D1 (SQLite)</td><td>Pots, members, records, audit log; the schema migrates itself</td></tr>
+  <tr><td>R2</td><td>Receipts: images and PDF</td></tr>
+  <tr><td>Workers AI</td><td>Receipt reading: a vision model for images; PDF-to-text and a language model for PDFs</td></tr>
+  <tr><td>Cloudflare Access</td><td>Identity (email code or Google) and a service token for Make</td></tr>
+  <tr><td>Make</td><td>Nightly summary and sheet export (being set up)</td></tr>
+  <tr><td>Claude Code</td><td>Built from a phone: code, tests, configuration and docs</td></tr>
+</table>
+
+<h2>Screenshots <span class="tags">(Hebrew UI)</span></h2>
+<div class="shots">
+  <figure><img src="img/01-home.png" alt=""><figcaption>Balance per currency and the "we settled" button</figcaption></figure>
+  <figure><img src="img/02-add.png" alt=""><figcaption>Recording outbound flight seats, in euro</figcaption></figure>
+  <figure><img src="img/03-list.png" alt=""><figcaption>List with status and booking link</figcaption></figure>
+  <figure><img src="img/04-daily.png" alt=""><figcaption>Daily summary: who paid and each person's share</figcaption></figure>
+  <figure><img src="img/06-booking.png" alt=""><figcaption>Booking card: package, seats, city tax and transfers</figcaption></figure>
+  <figure><img src="img/07-close.png" alt=""><figcaption>Settlement: one agreed rate per currency</figcaption></figure>
+  <figure><img src="img/08-receipts.png" alt=""><figcaption>Receipts: images and PDF</figcaption></figure>
+  <figure><img src="img/09-log.png" alt=""><figcaption>Control center: every action, success or failure</figcaption></figure>
+  <figure><img src="img/05-cost.png" alt=""><figcaption>Personal cost by category</figcaption></figure>
+</div>
+<p class="note">All data in the screenshots is fictional.</p>
+
+<h2>How it was built</h2>
+<ul>
+  <li>Specification, development and infrastructure setup were all done from a phone with Claude Code. GitHub is the hand-off point for desktop work.</li>
+  <li>Every new requirement went through the same loop: code, a local test in an emulated phone browser, a commit, then an automatic deploy. The version is shown at the bottom of the app.</li>
+  <li>Decision log: <a href="https://github.com/eitanraf-gmail/trip-expenses/blob/main/docs/SPEC.md">SPEC.md</a>. Security review: <a href="https://github.com/eitanraf-gmail/trip-expenses/blob/main/docs/SECURITY.md">SECURITY.md</a>.</li>
+</ul>
+
+<footer>Eitan Rafael · eitanraf.com · Built during the "Automations &amp; AI Agents" course (LetsAI), December 2026 · Code: <a href="https://github.com/eitanraf-gmail/trip-expenses">github.com/eitanraf-gmail/trip-expenses</a></footer>
+</div></body>
+</html>

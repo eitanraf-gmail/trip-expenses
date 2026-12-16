@@ -1,0 +1,31 @@
+:root { --ink:#1b2433; --muted:#5d6b80; --accent:#1f3a5f; --soft:#eef3f9; --line:#dbe3ee; }
+* { box-sizing:border-box; }
+body { margin:0; font:16px/1.6 "Segoe UI", Arial, sans-serif; color:var(--ink); background:#fff; }
+.wrap { max-width:980px; margin:0 auto; padding:40px 28px 60px; }
+.lang { float:left; font-size:14px; }
+[dir="ltr"] .lang { float:right; }
+h1 { font-size:32px; line-height:1.25; margin:8px 0 6px; color:var(--accent); }
+.tags { color:var(--muted); font-size:14px; }
+.lead { font-size:18px; margin:18px 0 26px; }
+.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:0 0 34px; }
+.kpi { background:var(--soft); border-radius:12px; padding:14px; text-align:center; }
+.kpi b { display:block; font-size:26px; color:var(--accent); }
+.kpi span { font-size:13px; color:var(--muted); }
+h2 { font-size:21px; color:var(--accent); border-bottom:2px solid var(--line); padding-bottom:6px; margin:36px 0 14px; }
+ul { padding-inline-start:22px; margin:8px 0; }
+li { margin:4px 0; }
+.flow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:12px 0 4px; font-size:14px; }
+.flow span { background:var(--soft); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+.flow i { color:var(--muted); font-style:normal; }
+table { width:100%; border-collapse:collapse; font-size:15px; }
+td, th { border-bottom:1px solid var(--line); padding:8px 6px; text-align:start; vertical-align:top; }
+th { color:var(--muted); font-weight:600; font-size:13px; }
+.shots { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+figure { margin:0; }
+figure img { width:100%; border:1px solid var(--line); border-radius:14px; }
+figcaption { font-size:13px; color:var(--muted); margin-top:4px; }
+.note { background:#fff8e6; border-radius:10px; padding:10px 14px; font-size:14px; }
+footer { margin-top:44px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:12px; }
+a { color:var(--accent); }
+@media (max-width:700px) { .kpis { grid-template-columns:repeat(2,1fr); } .shots { grid-template-columns:repeat(2,1fr); } }
+@media print { .wrap { padding:0 6px; } h2 { break-after:avoid; } figure, .kpi, tr { break-inside:avoid; } .lang { display:none; } }
