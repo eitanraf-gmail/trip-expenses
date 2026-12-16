@@ -57,6 +57,7 @@ function describe(method, rest, service) {
   if (rest === "/expenses" && method === "POST") return "הוספת רשומה";
   if (rest.startsWith("/expenses/") && method === "PUT") return "עדכון רשומה #" + rest.split("/")[2];
   if (rest.startsWith("/expenses/") && method === "DELETE") return "מחיקת רשומה #" + rest.split("/")[2];
+  if (rest === "/receipts/attach") return "שיוך קבלה לרשומה";
   if (rest.startsWith("/receipts") && method === "POST") return "העלאת קבלה";
   if (rest === "/settings") return "עדכון שער סגירה";
   if (rest === "/invites" && method === "POST") return "יצירת לינק הזמנה";

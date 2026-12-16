@@ -418,11 +418,26 @@ $("#logFilter").addEventListener("click", (e) => {
 });
 
 // ---------- receipts ----------
-function renderReceipts() {
+async function renderReceipts() {
   const rows = EXPENSES.filter((e) => e.receipt_key)
     .sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
-  if (!rows.length) { $("#receipts").innerHTML = '<div class="sub">אין עדיין קבלות. מצרפים קבלה בלשונית הוספה.</div>'; return; }
-  $("#receipts").innerHTML = `<div class="sub">${rows.length} קבצים</div>` + rows.map((e) => {
+  let loose = [];
+  try { loose = (await api(P("/receipts"))).files.filter((f) => !f.linked); } catch { /* list is optional */ }
+  const pdfBtns = (url) => `<div class="rc-actions"><button type="button" data-pdf="${url}">תצוגה</button> <a href="${url}" target="_blank" rel="noopener">פתיחה בלשונית חדשה</a></div><div class="pdf-view hidden"></div>`;
+  const targets = EXPENSES.filter((e) => !e.receipt_key)
+    .map((e) => `<option value="${e.id}">${esc(fmtD(e.date))} · ${pln(e.amount_grosz, e.currency)} · ${e.kind === "transfer" ? "החזר" : esc(e.category)}${e.description ? " · " + esc(e.description.slice(0, 30)) : ""}</option>`).join("");
+  const looseHtml = loose.length ? `<h3>קבצים שלא שויכו לרשומה (${loose.length})</h3>
+    <div class="sub">הועלו אבל לא נשמרו עם רשומה, או שהרשומה נמחקה. אפשר לשייך כאן.</div>` + loose.map((f) => {
+      const url = P("/receipts/" + encodeURIComponent(f.key));
+      const pdf = /\.pdf$/i.test(f.key);
+      return `<div class="item rc-item">
+        <div class="l1">${pdf ? "📄 PDF" : "🧾 תמונה"} · הועלה ${esc(fmtD(String(f.uploaded).slice(0, 10)))} · ${Math.max(1, Math.round(f.size / 1024))} KB</div>
+        ${pdf ? pdfBtns(url) : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
+        ${targets ? `<div class="rc-actions"><select data-attach-for="${esc(f.key)}"><option value="">בחר רשומה…</option>${targets}</select><button type="button" data-attach="${esc(f.key)}">שיוך</button></div>` : ""}
+      </div>`;
+    }).join("") : "";
+  if (!rows.length && !loose.length) { $("#receipts").innerHTML = '<div class="sub">אין עדיין קבלות. מצרפים קבלה בלשונית הוספה.</div>'; return; }
+  $("#receipts").innerHTML = looseHtml + (rows.length ? `<h3>משויכות לרשומות (${rows.length})</h3>` : "") + rows.map((e) => {
     const url = P("/receipts/" + encodeURIComponent(e.receipt_key));
     const pdf = /\.pdf$/i.test(e.receipt_key);
     const what = e.kind === "transfer" ? "החזר" : esc(e.category) + (e.sub ? " · " + esc(e.sub) : "");
@@ -430,12 +445,20 @@ function renderReceipts() {
       <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(nameOf(e.payer))}${e.booking ? " · 📦 " + esc(e.booking) : ""}</div>
       <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
       ${pdf
-        ? `<div class="rc-actions"><button type="button" data-pdf="${url}">תצוגה</button> <a href="${url}" target="_blank" rel="noopener">פתיחה בלשונית חדשה</a></div><div class="pdf-view hidden"></div>`
+        ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
     </div>`;
   }).join("");
 }
-$("#receipts").addEventListener("click", (ev) => {
+$("#receipts").addEventListener("click", async (ev) => {
+  const a = ev.target.closest("[data-attach]");
+  if (a) {
+    const id = $(`[data-attach-for="${CSS.escape(a.dataset.attach)}"]`).value;
+    if (!id) return alert("בחר רשומה");
+    try { await api(P("/receipts/attach"), { method: "POST", body: { key: a.dataset.attach, expense_id: id } }); await refresh(); renderReceipts(); }
+    catch (e) { alert(e.message); }
+    return;
+  }
   const b = ev.target.closest("[data-pdf]");
   if (!b) return;
   const box = b.closest(".rc-item").querySelector(".pdf-view");
@@ -712,6 +735,7 @@ async function refresh() {
   renderCategories();
   renderBanner(bal);
   renderList();
+  if (!$("#version").textContent) renderVersion();
 }
 
 let wired = false;

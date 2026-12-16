@@ -26,3 +26,21 @@ export async function onRequestPost({ request, env, data }) {
   const result = wantScan ? await (isPdf ? scanPdf(env, bytes) : scanReceipt(env, bytes, type)) : {};
   return json({ key, ...result }, 201);
 }
+
+// List every file stored for this pot, and whether a live record points to it.
+export async function onRequestGet({ env, data }) {
+  if (!env.RECEIPTS) return json({ files: [] });
+  const files = [];
+  let cursor;
+  do {
+    const page = await env.RECEIPTS.list({ prefix: `p${data.pot.id}_`, cursor, include: ["httpMetadata"] });
+    for (const o of page.objects) files.push({ key: o.key, size: o.size, uploaded: o.uploaded, type: o.httpMetadata?.contentType || "" });
+    cursor = page.truncated ? page.cursor : null;
+  } while (cursor && files.length < 2000);
+  const { results } = await env.DB.prepare(
+    "SELECT receipt_key FROM expenses WHERE pot_id = ? AND deleted = 0 AND receipt_key IS NOT NULL"
+  ).bind(data.pot.id).all();
+  const linked = new Set(results.map((r) => r.receipt_key));
+  files.sort((a, b) => String(b.uploaded).localeCompare(String(a.uploaded)));
+  return json({ files: files.map((f) => ({ ...f, linked: linked.has(f.key) })) });
+}

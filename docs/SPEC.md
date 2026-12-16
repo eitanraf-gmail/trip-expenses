@@ -81,3 +81,4 @@
 - 2026-12-16: USD currency (own closing rate). Banner button "סגרנו את החוב" opens a prefilled transfer (debtor → creditor, exact amount, that currency). "שולם" = paid to the supplier, not settled between us.
 - 2026-12-16: transfers can be linked to a booking; the booking card lists them under "החזרים בינינו" (not counted as cost).
 - 2026-12-16: tab "קבלות" (last): all attached files; images as thumbnails, PDF with inline preview (iframe) + open in new tab. Receipt GET sends content-disposition inline + nosniff.
+- 2026-12-16: receipts tab lists files in R2 not linked to a live record (GET /receipts) and can attach one (POST /receipts/attach). Version moved to a footer on every tab.
