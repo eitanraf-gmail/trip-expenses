@@ -57,6 +57,7 @@ function showTab(t) {
   if (t === "daily") renderDaily();
   if (t === "close") renderClose();
   if (t === "cost") renderCost();
+  if (t === "log") renderLog();
 }
 
 // ---------- segmented controls ----------
@@ -339,6 +340,31 @@ async function renderDaily() {
     </div>`;
   }).join("");
 }
+
+// ---------- control center (activity log) ----------
+let logFilter = "all";
+async function renderLog() {
+  let events = [];
+  try { ({ events } = await api(P("/events"))); }
+  catch (e) { $("#logList").innerHTML = `<div class="ev bad">לא ניתן לטעון את היומן: ${esc(e.message)}</div>`; return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const t = events.filter((e) => e.at.startsWith(today));
+  const okN = t.filter((e) => e.ok).length;
+  $("#logStats").innerHTML = `היום: <span class="ok-i">✓ ${okN}</span> · <span class="bad-i">✗ ${t.length - okN}</span> · סה"כ ביומן: ${events.length}`;
+  const when = (at) => new Date(at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const list = logFilter === "fail" ? events.filter((e) => !e.ok) : events;
+  $("#logList").innerHTML = list.length ? list.map((e) => `<div class="ev${e.ok ? "" : " bad"}">
+      <div class="l1">${e.ok ? '<span class="ok-i">✓</span>' : '<span class="bad-i">✗</span>'} <b>${esc(e.action)}</b> · ${esc(e.user_name || "")} · ${when(e.at)}</div>
+      ${e.detail ? `<div class="l2">${esc(e.detail)}</div>` : ""}</div>`).join("")
+    : '<div class="ev">אין פעולות להצגה.</div>';
+}
+$("#logFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-f]");
+  if (!b) return;
+  logFilter = b.dataset.f;
+  setSeg($("#logFilter"), "f", logFilter);
+  renderLog();
+});
 
 // ---------- cost report ----------
 async function renderCost() {

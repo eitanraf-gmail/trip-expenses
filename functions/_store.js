@@ -34,7 +34,19 @@ export async function ensureSchema(env) {
     try { await env.DB.prepare(`ALTER TABLE expenses ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
   }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, pot_id INTEGER, at TEXT NOT NULL DEFAULT (datetime('now')),
+    user_key TEXT, user_name TEXT, action TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '')`).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_events_pot ON events(pot_id, id)").run();
   schemaOk = true;
+}
+
+// Activity log for the control-center tab. Never throws: logging must not break the action itself.
+export async function logEvent(env, { potId = null, user = null, action, ok, detail = "" }) {
+  try {
+    await env.DB.prepare("INSERT INTO events (pot_id, user_key, user_name, action, ok, detail) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(potId, user?.key ?? null, user?.name ?? null, action, ok ? 1 : 0, String(detail).slice(0, 500)).run();
+  } catch {}
 }
 
 export async function listExpenses(env, potId) {

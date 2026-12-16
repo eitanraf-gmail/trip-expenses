@@ -1,6 +1,6 @@
 // Public-ish invite endpoints (caller only needs a verified email, not membership).
 import { json } from "../../_lib.js";
-import { MAX_MEMBERS, cleanName } from "../../_store.js";
+import { MAX_MEMBERS, cleanName, logEvent } from "../../_store.js";
 
 async function load(env, token) {
   return env.DB.prepare(
@@ -52,6 +52,7 @@ export async function onRequestPost({ request, env, data, params }) {
   await env.DB.prepare(
     "INSERT INTO members (pot_id, user_id, role, position) VALUES (?, ?, 'member', (SELECT COALESCE(MAX(position), -1) + 1 FROM members WHERE pot_id = ?))"
   ).bind(inv.pot_id, me.id, inv.pot_id).run();
+  await logEvent(env, { potId: inv.pot_id, user: { key: String(me.id), name: me.name }, action: "הצטרפות לקופה", ok: true, detail: me.name });
   // Records made before joining were kept under the placeholder partner — they are this person's.
   await env.DB.prepare("UPDATE expenses SET payer = ? WHERE pot_id = ? AND payer = 'pending'").bind(String(me.id), inv.pot_id).run();
   return json({ pot: { id: inv.pot_id, name: inv.pot_name }, me }, 201);

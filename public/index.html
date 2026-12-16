@@ -33,6 +33,7 @@
     <button data-tab="list">רשימה</button>
     <button data-tab="cost">עלות</button>
     <button data-tab="close">סגירה</button>
+    <button data-tab="log">בקרה</button>
   </nav>
 
   <main>
@@ -134,6 +135,18 @@
     </section>
 
     <!-- CLOSE -->
+    <section id="tab-log" class="tab">
+      <div class="card">
+        <h3>מרכז בקרה — כל פעולה, מי ביצע, הצליח או נכשל</h3>
+        <div id="logStats" class="sub"></div>
+        <div class="seg small" id="logFilter">
+          <button type="button" data-f="all" class="on">הכול</button>
+          <button type="button" data-f="fail">רק כשלונות</button>
+        </div>
+      </div>
+      <div id="logList"></div>
+    </section>
+
     <section id="tab-close" class="tab">
       <p class="hint">סגירת חשבון ביום החזרה: יתרת הזלוטי (ויתרת היורו, אם יש) מומרת לפי שער מוסכם, ומתווספת ליתרה בשקלים (הוצאות לפני הטיול). התוצאה: העברה אחת.</p>
       <form id="rates"></form>
