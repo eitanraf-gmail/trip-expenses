@@ -58,6 +58,7 @@ function describe(method, rest, service) {
   if (rest.startsWith("/expenses/") && method === "PUT") return "עדכון רשומה #" + rest.split("/")[2];
   if (rest.startsWith("/expenses/") && method === "DELETE") return "מחיקת רשומה #" + rest.split("/")[2];
   if (rest === "/receipts/attach") return "שיוך קבלה לרשומה";
+  if (rest.startsWith("/receipts/") && method === "DELETE") return "מחיקת קובץ קבלה";
   if (rest.startsWith("/receipts") && method === "POST") return "העלאת קבלה";
   if (rest === "/settings") return "עדכון שער סגירה";
   if (rest === "/invites" && method === "POST") return "יצירת לינק הזמנה";
@@ -67,6 +68,7 @@ function describe(method, rest, service) {
 function detail(rest, status, b) {
   if (b.error) return `${b.error}${b.raw ? " | " + String(b.raw).slice(0, 150) : ""} (${status})`;
   if (b.expense) return fmt(b.expense);
+  if (b.deleted) return b.deleted;
   if (rest.startsWith("/receipts")) return b.scan ? `נקרא אוטומטית: ${b.scan.amount ?? "?"} ${b.scan.currency ?? ""} ${b.scan.place ?? ""}${b.model ? " · " + b.model.split("/").pop() : ""}` : "נשמרה (בלי קריאה)";
   if (b.settings) return Object.entries(b.settings).map(([k, v]) => `${k}=${v}`).join(", ");
   if (b.count != null) return `${b.count} שורות`;

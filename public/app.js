@@ -434,6 +434,7 @@ async function renderReceipts() {
         <div class="l1">${pdf ? "📄 PDF" : "🧾 תמונה"} · הועלה ${esc(fmtD(String(f.uploaded).slice(0, 10)))} · ${Math.max(1, Math.round(f.size / 1024))} KB</div>
         ${pdf ? pdfBtns(url) : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
         ${targets ? `<div class="rc-actions"><select data-attach-for="${esc(f.key)}"><option value="">בחר רשומה…</option>${targets}</select><button type="button" data-attach="${esc(f.key)}">שיוך</button></div>` : ""}
+        <div class="rc-actions"><button type="button" class="danger" data-rmfile="${esc(f.key)}">מחיקת הקובץ</button></div>
       </div>`;
     }).join("") : "";
   if (!rows.length && !loose.length) { $("#receipts").innerHTML = '<div class="sub">אין עדיין קבלות. מצרפים קבלה בלשונית הוספה.</div>'; return; }
@@ -451,6 +452,13 @@ async function renderReceipts() {
   }).join("");
 }
 $("#receipts").addEventListener("click", async (ev) => {
+  const rm = ev.target.closest("[data-rmfile]");
+  if (rm) {
+    if (!confirm("למחוק את הקובץ לצמיתות?")) return;
+    try { await api(P("/receipts/" + encodeURIComponent(rm.dataset.rmfile)), { method: "DELETE" }); renderReceipts(); }
+    catch (e) { alert(e.message); }
+    return;
+  }
   const a = ev.target.closest("[data-attach]");
   if (a) {
     const id = $(`[data-attach-for="${CSS.escape(a.dataset.attach)}"]`).value;
