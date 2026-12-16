@@ -1,5 +1,5 @@
 // D1 access helpers.
-import { toGrosz, CURRENCIES } from "./_lib.js";
+import { toGrosz, CURRENCIES, SUBCATEGORIES } from "./_lib.js";
 
 export const CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
 export const METHODS = ["card", "cash"];
@@ -22,6 +22,18 @@ export async function myPots(env, userId) {
   ).bind(userId).all();
   for (const p of results) p.members = await potMembers(env, p.id);
   return results;
+}
+
+// Schema upgrades that need no manual SQL: run once per worker instance, idempotent.
+let schemaOk = false;
+export async function ensureSchema(env) {
+  if (schemaOk) return;
+  const { results } = await env.DB.prepare("PRAGMA table_info(expenses)").all();
+  if (!results.some((c) => c.name === "sub")) {
+    try { await env.DB.prepare("ALTER TABLE expenses ADD COLUMN sub TEXT NOT NULL DEFAULT ''").run(); }
+    catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
+  }
+  schemaOk = true;
 }
 
 export async function listExpenses(env, potId) {
@@ -54,12 +66,13 @@ export function validate(body, users, potId) {
   const currency = CURRENCIES.includes(body.currency) ? body.currency : "PLN";
   const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(body.category) ? body.category : "אחר";
   const method = METHODS.includes(body.method) ? body.method : "card";
+  const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
-  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, method, description }, null];
+  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), amount_grosz: amount, share_a: share, category, sub, method, description }, null];
 }
 
 export function newToken() {

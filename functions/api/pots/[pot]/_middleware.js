@@ -1,6 +1,6 @@
 // Authorization for /api/pots/:pot/* — caller must be a member (or the read-only Make service token).
 import { json } from "../../../_lib.js";
-import { potMembers } from "../../../_store.js";
+import { potMembers, ensureSchema } from "../../../_store.js";
 
 export async function onRequest(context) {
   const { env, data, params, request } = context;
@@ -9,6 +9,7 @@ export async function onRequest(context) {
   const pot = await env.DB.prepare("SELECT id, name, created_by FROM pots WHERE id = ?").bind(potId).first();
   if (!pot) return json({ error: "not found" }, 404);
 
+  await ensureSchema(env);
   const members = await potMembers(env, potId);
   const mine = data.me && members.find((m) => m.key === String(data.me.id));
   if (!mine && !data.service) return json({ error: "אין לך גישה לקופה הזו" }, 403);

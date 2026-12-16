@@ -1,11 +1,28 @@
 const CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
+const SUBCATEGORIES = {
+  "טיסות": ["כרטיס", "מושבים", "כבודה", "ביטוח"],
+  "לינה": ["מלון", "דירה"],
+  "אוכל": ["סופר", "מאפייה"],
+  "מסעדה": ["ארוחה", "קפה", "בר"],
+  "תחבורה": ["מונית/Bolt", "רכבת", "תחבורה ציבורית", "השכרת רכב"],
+  "אטרקציות": ["כניסה", "סיור"],
+  "קניות": ["מתנות", "ביגוד"],
+  "אחר": [],
+}; // same as functions/_lib.js
 const SYM = { PLN: "zł", ILS: "₪", EUR: "€" };
 const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false;
-const state = { kind: "expense", currency: "PLN", payer: null, split: "half", category: "אוכל", method: "card" };
+const state = { kind: "expense", currency: "PLN", payer: null, split: "half", category: "אוכל", sub: "", method: "card" };
+function renderSubs() {
+  const subs = SUBCATEGORIES[state.category] || [];
+  if (!subs.includes(state.sub)) state.sub = "";
+  const box = $("#sub");
+  box.classList.toggle("hidden", !subs.length);
+  box.innerHTML = subs.map((s) => `<button type="button" data-sub="${esc(s)}" class="${s === state.sub ? "on" : ""}">${esc(s)}</button>`).join("");
+}
 
 const DEV_AS = new URLSearchParams(location.search).get("as"); // local dev only (server ignores it in production)
 async function api(path, opts = {}) {
@@ -105,6 +122,8 @@ function resetForm() {
   state.kind = "expense";
   state.currency = "PLN";
   state.method = localStorage.getItem("method_" + ME.key) || "card";
+  state.sub = "";
+  renderSubs();
   setSeg($("#kind"), "kind", "expense");
   setSeg($("#currency"), "currency", "PLN");
   setSeg($("#payer"), "payer", state.payer);
@@ -128,6 +147,7 @@ function editExpense(e) {
   state.payer = e.payer;
   state.split = splitFromExpense(e);
   state.category = e.category;
+  state.sub = e.sub || "";
   state.method = e.method;
   state.kind = e.kind;
   state.currency = e.currency;
@@ -138,6 +158,7 @@ function editExpense(e) {
   setSeg($("#split"), "split", state.split);
   setSeg($("#method"), "method", state.method);
   setSeg($("#category"), "category", state.category);
+  renderSubs();
   updateCustomLabel();
   updateKind();
   $("#submitBtn").textContent = "עדכון";
@@ -158,6 +179,7 @@ $("#form").addEventListener("submit", async (ev) => {
     payer: state.payer,
     share_a: shareA(),
     category: state.category,
+    sub: state.sub,
     method: state.method,
     place: f.place.value,
     description: f.description.value,
@@ -231,7 +253,7 @@ function renderList() {
     }
     const split = { half: "חצי-חצי", payer: "אישי", other: "כולו של " + nameOf(other(e.payer)), custom: `${nameOf(USERS[0].key)} ${e.share_a}%` }[splitFromExpense(e)];
     html += `<div class="item" data-id="${e.id}">
-      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)} ${e.method === "cash" ? "· מזומן" : ""}</div>
+      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${e.method === "cash" ? "· מזומן" : ""}</div>
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
       <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
     </div>`;
@@ -277,7 +299,7 @@ function renderDayView(days) {
     for (const d of ds) html += `<table><tr><th></th><th>שילם</th><th>החלק שלו</th></tr>
       ${[A, B].map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td><td>${pln(d.day[u.key].consumed, d.currency)}</td></tr>`).join("")}</table>`;
     html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(other(e.payer))) + " (החזר)" : ""}</div>
-      <div class="l2">${esc(e.category)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
+      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
   $("#dayView").innerHTML = html + "</div>";
 }
@@ -312,7 +334,9 @@ async function renderCost() {
       <div class="bal">${pln(c.total, cur)}</div>
       <div class="sub">מתוכם אישי (100% שלו): ${pln(c.personal, cur)}</div>
       <table>${Object.entries(c.byCategory).sort((a, b) => b[1] - a[1])
-        .map(([cat, v]) => `<tr><td>${esc(cat)}</td><td>${pln(v, cur)}</td></tr>`).join("")}</table>`).join("<hr>");
+        .map(([cat, v]) => `<tr><td>${esc(cat)}</td><td>${pln(v, cur)}</td></tr>` +
+          Object.entries((c.bySub || {})[cat] || {}).sort((a, b) => b[1] - a[1])
+            .map(([s, sv]) => `<tr class="subrow"><td>↳ ${esc(s)}</td><td>${pln(sv, cur)}</td></tr>`).join("")).join("")}</table>`).join("<hr>");
     return `<div class="card"><h3>${esc(u.name)}</h3>${blocks || '<div class="sub">אין עדיין</div>'}</div>`;
   }).join("");
 }
@@ -397,7 +421,7 @@ function fillFromScan(s) {
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
   if (s.description) f.description.value = s.description;
-  if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); }
+  if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); state.sub = s.sub || ""; renderSubs(); }
   updateKind();
 }
 
@@ -534,10 +558,16 @@ let wired = false;
 function wireOnce() {
   if (wired) return;
   wired = true;
-  $("#category").innerHTML = CATEGORIES.map((c, i) => `<button type="button" data-category="${c}" class="${i === 0 ? "on" : ""}">${c}</button>`).join("");
+  $("#category").innerHTML = CATEGORIES.map((c) => `<button type="button" data-category="${c}" class="${c === state.category ? "on" : ""}">${c}</button>`).join("");
   seg($("#payer"), "payer", "payer", updateCustomLabel);
   seg($("#split"), "split", "split", updateCustomLabel);
-  seg($("#category"), "category", "category");
+  seg($("#category"), "category", "category", () => { state.sub = ""; renderSubs(); });
+  $("#sub").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-sub]");
+    if (!b) return;
+    state.sub = state.sub === b.dataset.sub ? "" : b.dataset.sub; // tap again to clear
+    renderSubs();
+  });
   seg($("#method"), "method", "method");
   seg($("#kind"), "kind", "kind", updateKind);
   seg($("#currency"), "currency", "currency", updateKind);

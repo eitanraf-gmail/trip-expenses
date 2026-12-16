@@ -10,9 +10,9 @@ export async function onRequestPost({ request, env, data }) {
   const [row, err] = validate(await request.json(), data.users, data.pot.id);
   if (err) return json({ error: err }, 400);
   const res = await env.DB.prepare(
-    `INSERT INTO expenses (pot_id, receipt_key, kind, currency, date, time, place, payer, amount_grosz, share_a, category, method, description, created_by)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+    `INSERT INTO expenses (pot_id, receipt_key, kind, currency, date, time, place, payer, amount_grosz, share_a, category, sub, method, description, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
   ).bind(data.pot.id, row.receipt_key, row.kind, row.currency, row.date, row.time, row.place, row.payer, row.amount_grosz, row.share_a,
-    row.category, row.method, row.description, data.user.key).first();
+    row.category, row.sub, row.method, row.description, data.user.key).first();
   return json({ expense: res }, 201);
 }

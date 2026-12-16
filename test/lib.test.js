@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { balance, balances, settleILS, nextPayer, daily, costReport, toGrosz } from "../functions/_lib.js";
+import { parseScan as parseScan2 } from "../functions/_lib.js";
 
 const users = [{ key: "eitan" }, { key: "orly" }];
 const ex = (date, payer, amt, share_a = 50, currency = "PLN") =>
@@ -91,4 +92,17 @@ test("settleILS converts PLN and EUR with their own rates", () => {
   assert.equal(settleILS(b, users, { PLN: 0.9 }), null); // EUR balance needs a rate
   // eitan: +50*0.9 - 10*4 = 45 - 40 = +5 → orly pays 5
   assert.deepEqual(settleILS(b, users, { PLN: 0.9, EUR: 4 }), { from: "orly", to: "eitan", ils: 5 });
+});
+
+test("costReport breaks a category down by sub-type; scan keeps only a valid sub", () => {
+  const users = [{ key: "a", name: "A" }, { key: "b", name: "B" }];
+  const rows = [
+    { kind: "expense", payer: "a", currency: "EUR", amount_grosz: 4000, share_a: 50, category: "טיסות", sub: "מושבים" },
+    { kind: "expense", payer: "a", currency: "EUR", amount_grosz: 2000, share_a: 50, category: "טיסות", sub: "" },
+  ];
+  const r = costReport(rows, users);
+  assert.equal(r.a.EUR.byCategory["טיסות"], 3000);
+  assert.deepEqual(r.a.EUR.bySub["טיסות"], { "מושבים": 2000 });
+  assert.equal(parseScan2('{"amount":10,"category":"טיסות","sub":"מושבים"}').sub, "מושבים");
+  assert.equal(parseScan2('{"amount":10,"category":"טיסות","sub":"קפה"}').sub, undefined);
 });

@@ -122,6 +122,11 @@ export function costReport(rows, users) {
       c.total += v;
       if (v === amt) c.personal += v; // 100% mine
       c.byCategory[e.category] = (c.byCategory[e.category] || 0) + v;
+      if (e.sub) {
+        const bs = (c.bySub ||= {});
+        const cs = (bs[e.category] ||= {});
+        cs[e.sub] = (cs[e.sub] || 0) + v;
+      }
     }
   }
   return rep;
@@ -132,6 +137,18 @@ export function toGrosz(v) {
   if (!Number.isFinite(n) || n <= 0 || n > 1e7) return null;
   return Math.round(n * 100);
 }
+
+// Sub-types per category (optional). Shared by the API, the receipt scan and the UI (copy in public/app.js).
+export const SUBCATEGORIES = {
+  "טיסות": ["כרטיס", "מושבים", "כבודה", "ביטוח"],
+  "לינה": ["מלון", "דירה"],
+  "אוכל": ["סופר", "מאפייה"],
+  "מסעדה": ["ארוחה", "קפה", "בר"],
+  "תחבורה": ["מונית/Bolt", "רכבת", "תחבורה ציבורית", "השכרת רכב"],
+  "אטרקציות": ["כניסה", "סיור"],
+  "קניות": ["מתנות", "ביגוד"],
+  "אחר": [],
+};
 
 // ---- receipt scan: turn the model's text answer into safe form fields ----
 const SCAN_CATEGORIES = ["טיסות", "לינה", "אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
@@ -152,7 +169,10 @@ export function parseScan(text) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
   if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
   if (o.place) out.place = String(o.place).slice(0, 100);
-  if (SCAN_CATEGORIES.includes(o.category)) out.category = o.category;
+  if (SCAN_CATEGORIES.includes(o.category)) {
+    out.category = o.category;
+    if ((SUBCATEGORIES[o.category] || []).includes(o.sub)) out.sub = o.sub;
+  }
   if (o.description) out.description = String(o.description).slice(0, 200);
   return Object.keys(out).length ? out : null;
 }
