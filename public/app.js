@@ -530,7 +530,7 @@ async function gateInvitePartner() {
       <a class="button wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg(link))}">שליחה בוואטסאפ</a>
       <button type="button" id="newInv">לינק חדש (מבטל את הקודם)</button>
       <button type="button" id="recheck">בדיקה אם הצטרף/ה</button>
-      <button type="button" id="preview">הצצה בממשק (בלי שמירה)</button>`
+      <button type="button" id="preview">כניסה לקופה — אפשר כבר לרשום</button>`
     : `<button type="button" class="primary" id="newInv">יצירת לינק הזמנה</button>`}
     <div class="msg"></div></div>`);
   $("#newInv").addEventListener("click", async () => {
@@ -610,7 +610,7 @@ async function boot() {
   showTab("add");
   await refresh();
   if (USERS.some((u) => u.key === "pending")) {
-    $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">תצוגה מקדימה — שמירה תיפתח כשהשותף/ה יצטרף/ו. <a href="#" id="backInv">חזרה להזמנה</a></div>`);
+    $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">השותף/ה עוד לא הצטרף/ה. מה שנרשם על "שותף/ה (ממתין/ה)" יעבור אליו/ה אוטומטית בהצטרפות. <a href="#" id="backInv">ללינק ההזמנה</a></div>`);
     $("#backInv").addEventListener("click", (e) => { e.preventDefault(); PREVIEW = false; $("#app").classList.add("hidden"); gate.classList.remove("hidden"); boot(); });
   }
 }

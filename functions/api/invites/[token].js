@@ -52,6 +52,8 @@ export async function onRequestPost({ request, env, data, params }) {
   await env.DB.prepare(
     "INSERT INTO members (pot_id, user_id, role, position) VALUES (?, ?, 'member', (SELECT COALESCE(MAX(position), -1) + 1 FROM members WHERE pot_id = ?))"
   ).bind(inv.pot_id, me.id, inv.pot_id).run();
+  // Records made before joining were kept under the placeholder partner — they are this person's.
+  await env.DB.prepare("UPDATE expenses SET payer = ? WHERE pot_id = ? AND payer = 'pending'").bind(String(me.id), inv.pot_id).run();
   return json({ pot: { id: inv.pot_id, name: inv.pot_name }, me }, 201);
 }
 
