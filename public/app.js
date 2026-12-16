@@ -427,7 +427,7 @@ $("#receiptFile").addEventListener("change", async (ev) => {
     if (r.scan) {
       fillFromScan(r.scan);
       st.textContent = "מולא מהקבלה ✓ — בדקו את הסכום ושמרו";
-    } else st.textContent = "הקבלה נשמרה. לא הצלחתי לקרוא אותה — מלאו ידנית";
+    } else st.textContent = "הקבלה נשמרה. לא הצלחתי לקרוא אותה — מלאו ידנית" + (r.error ? ` (פרט טכני: ${String(r.error).slice(0, 160)}${r.raw ? " | " + String(r.raw).slice(0, 120) : ""})` : "");
   } catch (e) {
     st.textContent = "שגיאה בהעלאה: " + e.message;
   }
