@@ -301,7 +301,7 @@ function renderList() {
     if (e.date !== lastDate) { html += `<h3>${e.date}</h3>`; lastDate = e.date; }
     if (e.kind === "transfer") {
       html += `<div class="item transfer" data-id="${e.id}">
-        <div class="l1">↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} החזיר/ה ל${esc(nameOf(other(e.payer)))}</div>
+        <div class="l1">↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} החזיר/ה ל${esc(nameOf(other(e.payer)))}${e.booking ? " · 📦 " + esc(e.booking) : ""}</div>
         <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
         <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
       </div>`;
@@ -419,16 +419,19 @@ $("#logFilter").addEventListener("click", (e) => {
 // ---------- cost report ----------
 function bookingsAndPending() {
   const rows = EXPENSES.filter((e) => e.kind !== "transfer");
+  const transfers = EXPENSES.filter((e) => e.kind === "transfer" && e.booking);
   const line = (e) => `<tr><td>${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""}${e.status && e.status !== "paid" ? " ⏳" : ""}</td><td>${pln(e.amount_grosz, e.currency)}</td></tr>`;
   const sum = (list) => Object.entries(list.reduce((t, e) => ((t[e.currency] = (t[e.currency] || 0) + e.amount_grosz), t), {})).map(([c, v]) => pln(v, c)).join(" + ");
   let html = "";
   const pend = rows.filter((e) => e.status && e.status !== "paid");
   if (pend.length) html += `<div class="card"><h3>⏳ ממתין לתשלום — ${sum(pend)}</h3><table>${pend.map((e) => `<tr><td>${esc(STATUS_LABEL[e.status])} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${e.booking ? "📦 " + esc(e.booking) : ""}</td><td>${pln(e.amount_grosz, e.currency)}</td></tr>`).join("")}</table>
     <div class="sub">לא נכנס ליתרה ולעלות עד שמסמנים "שולם".</div></div>`;
-  const names = [...new Set(rows.map((e) => e.booking).filter(Boolean))];
+  const names = [...new Set([...rows, ...transfers].map((e) => e.booking).filter(Boolean))];
   for (const n of names) {
     const list = rows.filter((e) => e.booking === n);
-    html += `<div class="card"><h3>📦 ${esc(n)} — ${sum(list)}</h3><table>${list.map(line).join("")}</table></div>`;
+    const tr = transfers.filter((e) => e.booking === n);
+    html += `<div class="card"><h3>📦 ${esc(n)}${list.length ? " — " + sum(list) : ""}</h3>${list.length ? `<table>${list.map(line).join("")}</table>` : ""}
+      ${tr.length ? `<div class="sub">החזרים בינינו (לא נספרים בעלות):</div><table>${tr.map((e) => `<tr><td>↔ ${esc(fmtD(e.date))} · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(other(e.payer)))}</td><td>${pln(e.amount_grosz, e.currency)}</td></tr>`).join("")}</table>` : ""}</div>`;
   }
   return html;
 }

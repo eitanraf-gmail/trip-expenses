@@ -88,7 +88,7 @@ export function validate(body, users, potId) {
   const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
   const use_date = kind !== "transfer" && /^\d{4}-\d{2}-\d{2}$/.test(body.use_date || "") ? body.use_date : "";
   const status = kind !== "transfer" && STATUSES.includes(body.status) ? body.status : "paid";
-  const booking = kind === "transfer" ? "" : String(body.booking || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const booking = String(body.booking || "").trim().replace(/\s+/g, " ").slice(0, 60);
   const leg = category === "טיסות" && LEGS.includes(body.leg) ? body.leg : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
