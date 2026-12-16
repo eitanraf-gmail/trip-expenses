@@ -1,0 +1,21 @@
+# Instructions for coding agents (Claude Code, Codex, any other)
+
+This repo is worked on from several places: Claude Code on the phone (cloud), Claude Code / Codex in VS Code,
+and Codex cloud. **GitHub is the single source of truth.** Always `git pull` before starting and push when done.
+
+## Context
+- Read `docs/SPEC.md` first: product decisions and their reasons. Do not reverse a decision there without asking.
+- UI language: Hebrew, RTL, mobile-first. Two users only (from env `USERS`).
+- Add a line to the "יומן" section of `docs/SPEC.md` for every meaningful change (date — what and why).
+
+## Rules
+- Money is integer minor units (`amount_grosz`). Never use floats for stored amounts.
+- Currencies are separate ledgers (PLN, ILS). They meet only in `settleILS` with one agreed rate.
+- `kind = transfer` moves balance only; it is never a cost.
+- Business logic lives in `functions/_lib.js` (pure, tested). Endpoints stay thin.
+- Run `npm test` before every commit; add a test for every change in `_lib.js`.
+- Schema changes: new file `migrations/000N_*.sql` (never edit an applied migration) + note in README.
+- No secrets or real emails in git: they go to Cloudflare Pages variables.
+
+## Run
+`npm install && cp .dev.vars.example .dev.vars && npm run db:local && npm run dev` → http://localhost:8788
