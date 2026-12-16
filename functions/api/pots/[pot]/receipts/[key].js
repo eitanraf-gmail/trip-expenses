@@ -7,6 +7,11 @@ export async function onRequestGet({ env, data, params }) {
   const obj = env.RECEIPTS && (await env.RECEIPTS.get(key));
   if (!obj) return json({ error: "not found" }, 404);
   return new Response(obj.body, {
-    headers: { "content-type": obj.httpMetadata?.contentType || "image/jpeg", "cache-control": "private, max-age=86400" },
+    headers: {
+      "content-type": obj.httpMetadata?.contentType || "image/jpeg",
+      "content-disposition": `inline; filename="${key}"`,
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, max-age=86400",
+    },
   });
 }

@@ -73,6 +73,7 @@ function showTab(t) {
   if (t === "close") renderClose();
   if (t === "cost") renderCost();
   if (t === "log") { renderLog(); renderVersion(); }
+  if (t === "receipts") renderReceipts();
 }
 
 // ---------- segmented controls ----------
@@ -414,6 +415,33 @@ $("#logFilter").addEventListener("click", (e) => {
   logFilter = b.dataset.f;
   setSeg($("#logFilter"), "f", logFilter);
   renderLog();
+});
+
+// ---------- receipts ----------
+function renderReceipts() {
+  const rows = EXPENSES.filter((e) => e.receipt_key)
+    .sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || "")));
+  if (!rows.length) { $("#receipts").innerHTML = '<div class="sub">אין עדיין קבלות. מצרפים קבלה בלשונית הוספה.</div>'; return; }
+  $("#receipts").innerHTML = `<div class="sub">${rows.length} קבצים</div>` + rows.map((e) => {
+    const url = P("/receipts/" + encodeURIComponent(e.receipt_key));
+    const pdf = /\.pdf$/i.test(e.receipt_key);
+    const what = e.kind === "transfer" ? "החזר" : esc(e.category) + (e.sub ? " · " + esc(e.sub) : "");
+    return `<div class="item rc-item">
+      <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(nameOf(e.payer))}${e.booking ? " · 📦 " + esc(e.booking) : ""}</div>
+      <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
+      ${pdf
+        ? `<div class="rc-actions"><button type="button" data-pdf="${url}">תצוגה</button> <a href="${url}" target="_blank" rel="noopener">פתיחה בלשונית חדשה</a></div><div class="pdf-view hidden"></div>`
+        : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
+    </div>`;
+  }).join("");
+}
+$("#receipts").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-pdf]");
+  if (!b) return;
+  const box = b.closest(".rc-item").querySelector(".pdf-view");
+  const open = box.classList.toggle("hidden") === false;
+  if (open && !box.firstChild) box.innerHTML = `<iframe src="${b.dataset.pdf}" title="PDF"></iframe>`;
+  b.textContent = open ? "הסתרה" : "תצוגה";
 });
 
 // ---------- cost report ----------

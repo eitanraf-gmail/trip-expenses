@@ -69,3 +69,8 @@ a.button.wa { background:#1e7b46; }
 .tabs button { padding:12px 2px; font-size:14px; }
 .badge { background:#fff4d6; color:#7a5b00; border-radius:6px; padding:0 6px; font-size:12px; }
 .settle-btn { margin-inline-start:6px; padding:2px 8px; font-size:13px; border:1px solid #1f3a5f; border-radius:6px; background:#fff; color:#1f3a5f; cursor:pointer; }
+.tabs { overflow-x:auto; }
+.rc-thumb { display:block; max-width:100%; max-height:320px; margin-top:8px; border-radius:8px; border:1px solid var(--line); }
+.pdf-view iframe { width:100%; height:75vh; border:1px solid var(--line); border-radius:8px; margin-top:8px; background:#fff; }
+.rc-actions { display:flex; gap:12px; align-items:center; margin-top:8px; }
+.rc-actions button { padding:6px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; }
