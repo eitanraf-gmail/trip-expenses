@@ -1,0 +1,25 @@
+# LOCAL DEVELOPMENT ONLY. Copy to wrangler.toml (git-ignored): npm run setup:local
+# Not committed as wrangler.toml on purpose: on Cloudflare Pages a committed wrangler.toml
+# overrides the dashboard bindings (DB, RECEIPTS, AI), and its placeholder IDs break the build.
+# Cloudflare Pages project config (used by `wrangler pages dev` locally and by Pages on deploy)
+name = "trip-expenses-group"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "trip-expenses-group"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from Cloudflare dashboard > D1
+
+[[r2_buckets]]
+binding = "RECEIPTS"
+bucket_name = "trip-expenses-group-receipts"
+
+[ai]
+binding = "AI"
+
+[vars]
+TIMEZONE = "Europe/Warsaw"
+NEXT_PAYER_THRESHOLD_PLN = "100"
+# ACCESS_TEAM_DOMAIN, ACCESS_AUD, MAKE_WEBHOOK_URL, MAKE_CLIENT_ID are set in the
+# Pages dashboard (Settings > Variables), not here, so emails are not committed to git.

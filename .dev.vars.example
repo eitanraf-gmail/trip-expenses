@@ -1,0 +1,4 @@
+# copy to .dev.vars for local development (never commit .dev.vars)
+# In dev, add ?as=<email> to the page URL to act as another user (to test invites).
+DEV_USER_EMAIL=admin@example.com
+ADMIN_EMAIL=admin@example.com

@@ -1,0 +1,67 @@
+// Public-ish invite endpoints (caller only needs a verified email, not membership).
+import { json } from "../../_lib.js";
+import { MAX_MEMBERS, cleanName, logEvent } from "../../_store.js";
+
+async function load(env, token, meId) {
+  return env.DB.prepare(
+    `SELECT i.*, p.name AS pot_name, u.name AS inviter,
+            (i.expires_at > datetime('now')) AS fresh,
+            (SELECT COUNT(*) FROM members m WHERE m.pot_id = i.pot_id) AS member_count,
+            (SELECT COUNT(*) FROM members m WHERE m.pot_id = i.pot_id AND m.user_id = ?2) AS is_member
+     FROM invites i JOIN pots p ON p.id = i.pot_id JOIN users u ON u.id = i.created_by
+     WHERE i.token = ?1`
+  ).bind(token, meId ?? 0).first();
+}
+
+// One link for the whole group: usable by several people until it expires or the pot is full.
+function status(inv) {
+  if (!inv || inv.revoked) return "invalid";
+  if (inv.is_member) return "joined";
+  if (!inv.fresh) return "expired";
+  if (inv.member_count >= MAX_MEMBERS) return "full";
+  return "ok";
+}
+
+// What is this invite? (shown before joining)
+export async function onRequestGet({ env, data, params }) {
+  const inv = await load(env, params.token, data.me?.id);
+  return json({ status: status(inv), pot: inv && { id: inv.pot_id, name: inv.pot_name }, inviter: inv?.inviter ?? null, me: data.me, email: data.email });
+}
+
+// Accept: create my user (if new) and join the pot
+export async function onRequestPost({ request, env, data, params }) {
+  if (!data.email) return json({ error: "unauthorized" }, 401);
+  const inv = await load(env, params.token, data.me?.id);
+  const st = status(inv);
+  if (st === "joined") return json({ pot: { id: inv.pot_id, name: inv.pot_name } });
+  if (st !== "ok") return json({ error: st }, 410);
+
+  let me = data.me;
+  if (!me) {
+    const name = cleanName((await request.json().catch(() => ({}))).name);
+    if (!name) return json({ error: "צריך שם (לפחות 2 תווים)" }, 400);
+    me = await env.DB.prepare("INSERT INTO users (email, name) VALUES (?, ?) RETURNING id, email, name").bind(data.email, name).first();
+  }
+  const already = await env.DB.prepare("SELECT 1 FROM members WHERE pot_id = ? AND user_id = ?").bind(inv.pot_id, me.id).first();
+  if (already) return json({ error: "already_member" }, 409);
+
+  // Join only while there is room (one statement, so two people joining at once cannot overfill the pot)
+  const joined = await env.DB.prepare(
+    `INSERT INTO members (pot_id, user_id, role, position)
+     SELECT ?1, ?2, 'member', (SELECT COALESCE(MAX(position), -1) + 1 FROM members WHERE pot_id = ?1)
+     WHERE (SELECT COUNT(*) FROM members WHERE pot_id = ?1) < ?3 RETURNING user_id`
+  ).bind(inv.pot_id, me.id, MAX_MEMBERS).first();
+  if (!joined) return json({ error: "full" }, 410);
+  await logEvent(env, { potId: inv.pot_id, user: { key: String(me.id), name: me.name }, action: "הצטרפות לקופה", ok: true, detail: me.name });
+  return json({ pot: { id: inv.pot_id, name: inv.pot_name }, me }, 201);
+}
+
+// Revoke (owner of the pot only)
+export async function onRequestDelete({ env, data, params }) {
+  const inv = await load(env, params.token);
+  if (!inv || !data.me) return json({ error: "not found" }, 404);
+  const owner = await env.DB.prepare("SELECT 1 FROM members WHERE pot_id = ? AND user_id = ? AND role = 'owner'").bind(inv.pot_id, data.me.id).first();
+  if (!owner) return json({ error: "forbidden" }, 403);
+  await env.DB.prepare("UPDATE invites SET revoked = 1 WHERE token = ?").bind(params.token).run();
+  return json({ ok: true });
+}
