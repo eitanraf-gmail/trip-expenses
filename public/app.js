@@ -271,8 +271,8 @@ function renderDayView(days) {
   let html = `<div class="card"><h3>${esc(dayLabel(date))} · ${date}</h3>`;
   if (!list.length) html += '<div class="sub">אין רשומות ביום הזה.</div>';
   else {
-    for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם</th><th>החלק שלו</th></tr>
-      ${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td><td>${pln(d.day[u.key].consumed, d.currency)}</td></tr>`).join("")}</table>`;
+    for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם</th></tr>
+      ${USERS.filter((u) => d.day[u.key].paid).map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td></tr>`).join("")}</table>`;
     html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(e.to_user)) + " (העברה)" : ""}</div>
       <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
@@ -289,8 +289,8 @@ async function renderDaily() {
     const c = d.currency;
     return `<div class="card">
       <h3>${d.date} · ${pln(d.total, c)} (${d.count})</h3>
-      <table><tr><th></th><th>שילם</th><th>החלק שלו</th><th>יתרה מצטברת</th></tr>
-      ${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, c)}</td><td>${pln(d.day[u.key].consumed, c)}</td><td>${signed(d.cumulative[u.key].net, c)}</td></tr>`).join("")}
+      <table><tr><th></th><th>שילם ביום הזה</th></tr>
+      ${USERS.filter((u) => d.day[u.key].paid).map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, c)}</td></tr>`).join("")}
       </table>
     </div>`;
   }).join("");
@@ -402,19 +402,25 @@ $("#receipts").addEventListener("click", async (ev) => {
 });
 
 // ---------- cost report ----------
+// Group spending by category and sub-type, per currency (who paid is in "רשימה"; no split here).
 async function renderCost() {
-  const { report } = await api(P("/report"));
-  $("#cost").innerHTML = USERS.map((u) => {
-    const r = report[u.key];
-    const blocks = Object.entries(r).map(([cur, c]) => `
-      <div class="bal">${pln(c.total, cur)}</div>
-      <div class="sub">מתוכם אישי (רק שלו/ה): ${pln(c.personal, cur)}</div>
-      <table>${Object.entries(c.byCategory).sort((a, b) => b[1] - a[1])
-        .map(([cat, v]) => `<tr><td>${esc(cat)}</td><td>${pln(v, cur)}</td></tr>` +
-          Object.entries((c.bySub || {})[cat] || {}).sort((a, b) => b[1] - a[1])
-            .map(([s, sv]) => `<tr class="subrow"><td>↳ ${esc(s)}</td><td>${pln(sv, cur)}</td></tr>`).join("")).join("")}</table>`).join("<hr>");
-    return `<div class="card"><h3>${esc(u.name)}</h3>${blocks || '<div class="sub">אין עדיין</div>'}</div>`;
-  }).join("");
+  const by = {};
+  for (const e of EXPENSES) {
+    if (e.kind === "transfer") continue;
+    const c = (by[e.currency] ??= { total: 0, cats: {} });
+    const k = (c.cats[e.category] ??= { total: 0, subs: {}, payers: {} });
+    c.total += e.amount_grosz; k.total += e.amount_grosz;
+    if (e.sub) k.subs[e.sub] = (k.subs[e.sub] || 0) + e.amount_grosz;
+    k.payers[e.payer] = (k.payers[e.payer] || 0) + e.amount_grosz;
+  }
+  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => by[c]);
+  $("#cost").innerHTML = curs.length ? curs.map((cur) => {
+    const c = by[cur];
+    return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3><table>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
+      `<tr><td><b>${esc(cat)}</b></td><td><b>${pln(k.total, cur)}</b></td></tr>` +
+      Object.entries(k.subs).sort((a, b) => b[1] - a[1]).map(([s2, v]) => `<tr class="subrow"><td>↳ ${esc(s2)}</td><td>${pln(v, cur)}</td></tr>`).join("") +
+      `<tr class="subrow"><td colspan="2">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${esc(nameOf(p2))} ${pln(v, cur)}`).join(" · ")}</td></tr>`).join("")}</table></div>`;
+  }).join("") : '<p class="hint">אין עדיין הוצאות.</p>';
 }
 
 // ---------- close (ILS settlement) ----------
