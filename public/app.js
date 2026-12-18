@@ -13,7 +13,7 @@ const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFract
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false;
-const state = { kind: "expense", currency: "PLN", payer: null, to: null, split: "all", parts: [], category: "אוכל", sub: "", method: "card" };
+const state = { kind: "expense", currency: "PLN", payer: null, to: null, category: "אוכל", sub: "", method: "card" };
 // Base categories + ones the users created (under "אחר"), "אחר" last.
 function allCategories() {
   const base = CATEGORIES.filter((c) => c !== "אחר");
@@ -87,30 +87,9 @@ function updateKind() {
   updateSplit();
 }
 
-// Who shares the expense: everyone (default) / a selection. No personal expenses in this pot.
-function partsNow() {
-  if (state.split === "some") return USERS.map((u) => u.key).filter((k) => state.parts.includes(k));
-  return USERS.map((u) => u.key);
-}
+// No split on entry: an expense only records who paid. Balancing (tab "איזון") divides the total equally.
 function updateSplit() {
-  const some = state.split === "some";
-  $("#parts").classList.toggle("hidden", !some);
-  $("#parts").innerHTML = USERS.map((u) => `<button type="button" data-part="${esc(u.key)}" class="${state.parts.includes(u.key) ? "on" : ""}">${esc(u.name)}</button>`).join("");
-  const ps = partsNow();
-  const amt = Number(String($("#form").amount.value).replace(",", "."));
-  const each = amt > 0 && ps.length ? (amt / ps.length).toLocaleString("he-IL", { maximumFractionDigits: 2 }) + " " + SYM[state.currency] : "";
-  $("#splitHint").textContent = ps.length ? `${ps.length} משתתפים${each ? " · " + each + " לכל אחד" : ""}` : "בחרו לפחות משתתף אחד";
   $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההעברה" : "סכום") + " (" + SYM[state.currency] + ")";
-}
-function splitFromExpense(e) {
-  const ps = String(e.parts || "").split(",").filter(Boolean);
-  if (!ps.length || USERS.every((u) => ps.includes(u.key))) return ["all", USERS.map((u) => u.key)];
-  return ["some", ps];
-}
-function splitLabel(e) {
-  const [mode, ps] = splitFromExpense(e);
-  if (mode === "all") return "כולם";
-  return ps.map(nameOf).join(", ");
 }
 
 // ---------- form ----------
@@ -129,8 +108,6 @@ function resetForm() {
   f.date.value = n.date;
   f.time.value = n.time;
   state.payer = ME.key;
-  state.split = "all";
-  state.parts = USERS.map((u) => u.key);
   state.to = null;
   state.kind = "expense";
   state.currency = "PLN";
@@ -140,7 +117,6 @@ function resetForm() {
   setSeg($("#kind"), "kind", "expense");
   setSeg($("#currency"), "currency", "PLN");
   setSeg($("#payer"), "payer", state.payer);
-  setSeg($("#split"), "split", "all");
   setSeg($("#method"), "method", state.method);
   updateKind();
   $("#submitBtn").textContent = "שמירה";
@@ -158,7 +134,6 @@ function editExpense(e) {
   f.time.value = e.time;
   state.payer = e.payer;
   state.to = e.to_user || null;
-  [state.split, state.parts] = splitFromExpense(e);
   state.category = e.category;
   state.sub = e.sub || "";
   state.method = e.method;
@@ -167,7 +142,6 @@ function editExpense(e) {
   setSeg($("#kind"), "kind", e.kind);
   setSeg($("#currency"), "currency", e.currency);
   setSeg($("#payer"), "payer", state.payer);
-  setSeg($("#split"), "split", state.split);
   setSeg($("#method"), "method", state.method);
   setSeg($("#category"), "category", state.category);
   renderSubs();
@@ -189,7 +163,6 @@ $("#form").addEventListener("submit", async (ev) => {
     amount: f.amount.value,
     payer: state.payer,
     to_user: state.kind === "transfer" ? state.to : "",
-    parts: state.kind === "transfer" ? [] : partsNow(),
     category: state.category === "אחר" && $("#form").newcat.value.trim() ? $("#form").newcat.value.trim() : state.category,
     sub: state.sub,
     method: state.method,
@@ -198,7 +171,6 @@ $("#form").addEventListener("submit", async (ev) => {
     date: f.date.value,
     time: f.time.value,
   };
-  if (state.kind !== "transfer" && !body.parts.length) return flash("בחרו לפחות משתתף אחד", true);
   const btn = $("#submitBtn");
   btn.disabled = true;
   try {
@@ -225,47 +197,23 @@ function flash(t, err) {
 // ---------- banner ----------
 // Signed net in one currency: + the group owes this person, − this person owes the group.
 const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g), cur);
-// Who pays whom to even out, per currency: largest debtor pays largest creditor (at most n−1 payments).
-function owes(b, curs) {
-  const lines = [];
-  const li = (from, to, txt) => `<li${from === ME.key || to === ME.key ? ' class="me"' : ""}>${esc(nameOf(from))} ← ${esc(nameOf(to))}: ${txt}</li>`;
-  if (b.settlement) { // closing rates set: one short list in shekels
-    for (const t of b.settlement.transfers) lines.push(li(t.from, t.to, pln(Math.round(t.ils * 100), "ILS")));
-    return lines.length ? `<div class="sub">מי משלם למי (בשקלים, לפי שער הסגירה):</div><ul class="owes">${lines.join("")}</ul>` : "";
-  }
-  for (const c of curs) {
-    const debt = USERS.map((u) => ({ k: u.key, v: -b.balances[c][u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
-    const cred = USERS.map((u) => ({ k: u.key, v: b.balances[c][u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
-    let i = 0, j = 0;
-    while (i < debt.length && j < cred.length) {
-      const a = Math.min(debt[i].v, cred[j].v);
-      if (a > 0) lines.push(li(debt[i].k, cred[j].k, pln(a, c)));
-      debt[i].v -= a; cred[j].v -= a;
-      if (!debt[i].v) i++;
-      if (!cred[j].v) j++;
-    }
-  }
-  return lines.length ? `<div class="sub">מי משלם למי (משלם ← מקבל):</div><ul class="owes">${lines.join("")}</ul>` : "";
-}
 function renderBanner(b) {
-  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => b.balances[c][u.key].net || b.balances[c][u.key].paid));
-  const mine = curs.map((c) => b.balances[c][ME.key].net ? signed(b.balances[c][ME.key].net, c) : null).filter(Boolean);
-  const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => {
-    const n = b.balances[c][u.key].net;
-    const v = (Math.abs(n) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return `<td class="${n > 0 ? "pos" : n < 0 ? "neg" : ""}">${n > 0 ? "מגיע " + v : n < 0 ? "חייב " + v : "—"}</td>`;
-  }).join("")}</tr>`).join("");
+  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => b.balances[c][u.key].paid));
+  const amt = (v) => v ? (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+  const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => `<td>${amt(b.balances[c][u.key].paid)}</td>`).join("")}</tr>`).join("");
+  const mine = curs.map((c) => b.balances[c][ME.key].paid ? pln(b.balances[c][ME.key].paid, c) : null).filter(Boolean);
   $("#banner").innerHTML = `
-    <div class="bal">${b.settlement
-      ? (b.settlement.nets[ME.key] ? "את/ה בשקלים (לפי שער הסגירה): " + signed(b.settlement.nets[ME.key], "ILS") : "את/ה מאוזן/ת (בשקלים, לפי שער הסגירה)")
-      : mine.length ? "את/ה: " + mine.join(" · ") : "את/ה מאוזן/ת"}</div>
-    ${curs.length ? `<table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}</table>
-    ${owes(b, curs)}
-    <div class="sub">סה"כ הוצאות: ${curs.map((c) => pln(b.totals[c] || 0, c)).join(" · ")}</div>` : '<div class="sub">אין עדיין הוצאות.</div>'}
+    <div class="bal">${mine.length ? "שילמת עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
+    ${curs.length ? `<div class="sub">כמה כל אחד שילם:</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
+      <tr class="tot"><td>סה"כ</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
+    <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
 
 // ---------- list ----------
+// Only who recorded an entry, or the pot owner / admin, may edit or delete it (the server enforces it too).
+const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || INFO?.isAdmin;
+const btns = (e) => `<div class="btns"><span class="by">רשם/ה: ${esc(nameOf(e.created_by))}</span>${canEdit(e) ? '<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>' : ""}</div>`;
 function renderList() {
   if (!EXPENSES.length) return ($("#items").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   let html = "", lastDate = "";
@@ -275,15 +223,14 @@ function renderList() {
       html += `<div class="item transfer" data-id="${e.id}">
         <div class="l1">↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}</div>
         <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
-        <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
+        ${btns(e)}
       </div>`;
       continue;
     }
-    const split = splitLabel(e);
     html += `<div class="item" data-id="${e.id}">
       <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${e.method === "cash" ? "· מזומן" : ""}</div>
-      <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
-      <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
+      <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
+      ${btns(e)}
     </div>`;
   }
   $("#items").innerHTML = html;
@@ -326,7 +273,7 @@ function renderDayView(days) {
   else {
     for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם</th><th>החלק שלו</th></tr>
       ${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td><td>${pln(d.day[u.key].consumed, d.currency)}</td></tr>`).join("")}</table>`;
-    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(e.to_user)) + " (העברה)" : " · " + esc(splitLabel(e))}</div>
+    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(e.to_user)) + " (העברה)" : ""}</div>
       <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
   $("#dayView").innerHTML = html + "</div>";
@@ -473,35 +420,56 @@ async function renderCost() {
 // ---------- close (ILS settlement) ----------
 async function renderClose() {
   const b = await api(P("/balance"));
-  const used = (c) => USERS.some((u) => b.balances[c][u.key].net);
+  const used = (c) => USERS.some((u) => b.balances[c][u.key].paid || b.balances[c][u.key].net);
+  const curs = ["PLN", "EUR", "USD", "ILS"].filter(used);
+  const amt = (v) => (Math.abs(v) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const doneBtn = (from, to, cur, major) => `<button type="button" class="settle-btn" data-from="${esc(from)}" data-to="${esc(to)}" data-cur="${cur}" data-amt="${major}">בוצע ✓</button>`;
+  // 1) per currency: paid / equal share / balance, and who pays whom (no rate needed)
+  const perCur = curs.map((c) => {
+    const L = b.balances[c];
+    const rows = USERS.map((u) => { const r = L[u.key]; return `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td><td>${amt(r.paid)}</td><td>${amt(r.consumed)}</td>
+      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`; }).join("");
+    const debt = USERS.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    const cred = USERS.map((u) => ({ k: u.key, v: L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    const tr = []; let i = 0, j = 0;
+    while (i < debt.length && j < cred.length) {
+      const a = Math.min(debt[i].v, cred[j].v);
+      tr.push(`<div class="item"><div class="l1">${esc(nameOf(debt[i].k))} ← מעביר/ה ל${esc(nameOf(cred[j].k))} <b>${pln(a, c)}</b> ${doneBtn(debt[i].k, cred[j].k, c, (a / 100).toFixed(2))}</div></div>`);
+      debt[i].v -= a; cred[j].v -= a; if (!debt[i].v) i++; if (!cred[j].v) j++;
+    }
+    return `<div class="card"><h3>${SYM[c]} · סה"כ ${pln(b.totals[c] || 0, c)} · חלק שווה לכל אחד מ-${USERS.length}</h3>
+      <table class="nets"><tr><th></th><th>שילם</th><th>חלק</th><th>יתרה</th></tr>${rows}</table>
+      ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
+  }).join("");
+  $("#balanceByCur").innerHTML = curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>';
+  // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
-    <label><span>שער מוסכם: ₪ לזלוטי אחד</span>
-      <input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>
-    ${used("EUR") || b.rate_eur ? `<label><span>שער מוסכם: ₪ ליורו אחד</span>
-      <input name="rate_eur" inputmode="decimal" placeholder="למשל 3.9" value="${esc(b.rate_eur ?? "")}"></label>` : ""}
-    ${used("USD") || b.rate_usd ? `<label><span>שער מוסכם: ₪ לדולר אחד</span>
-      <input name="rate_usd" inputmode="decimal" placeholder="למשל 3.6" value="${esc(b.rate_usd ?? "")}"></label>` : ""}
-    <button class="primary" type="submit">חישוב</button>`;
+    ${used("PLN") || b.rate ? `<label><span>שער מוסכם: ₪ לזלוטי אחד</span><input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>` : ""}
+    ${used("EUR") || b.rate_eur ? `<label><span>שער מוסכם: ₪ ליורו אחד</span><input name="rate_eur" inputmode="decimal" placeholder="למשל 3.9" value="${esc(b.rate_eur ?? "")}"></label>` : ""}
+    ${used("USD") || b.rate_usd ? `<label><span>שער מוסכם: ₪ לדולר אחד</span><input name="rate_usd" inputmode="decimal" placeholder="למשל 3.6" value="${esc(b.rate_usd ?? "")}"></label>` : ""}
+    <button class="primary" type="submit">חישוב בשקלים</button>`;
   const s = b.settlement;
-  if (!s) return ($("#settle").innerHTML = '<div class="sub">הזינו שער לכל מטבע שיש בו יתרה, כדי לראות את ההעברות בשקלים.</div>');
-  const ils = (a) => "₪" + (a / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const nets = `<table>${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td class="${s.nets[u.key] > 0 ? "pos" : s.nets[u.key] < 0 ? "neg" : ""}">${s.nets[u.key] > 0 ? "+" : s.nets[u.key] < 0 ? "−" : ""}${ils(Math.abs(s.nets[u.key]))}</td></tr>`).join("")}</table>`;
+  if (!s) return ($("#settle").innerHTML = '<div class="sub">לסגירה סופית בשקלים: הזינו שער לכל מטבע.</div>');
+  const nets = `<table>${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td class="${s.nets[u.key] > 0 ? "pos" : s.nets[u.key] < 0 ? "neg" : ""}">${s.nets[u.key] > 0 ? "מגיע " : s.nets[u.key] < 0 ? "חייב " : ""}₪${amt(s.nets[u.key])}</td></tr>`).join("")}</table>`;
   $("#settle").innerHTML = (s.transfers.length
-    ? `<h3>${s.transfers.length} העברות סוגרות את הכול</h3>` + s.transfers.map((t) => `<div class="item"><div class="l1">${esc(nameOf(t.from))} ← מעביר/ה ל${esc(nameOf(t.to))} <b>₪${t.ils.toLocaleString("he-IL", { minimumFractionDigits: 2 })}</b>
-        <button type="button" class="settle-btn" data-from="${esc(t.from)}" data-to="${esc(t.to)}" data-ils="${t.ils}">בוצע ✓</button></div></div>`).join("")
+    ? `<h3>בשקלים: ${s.transfers.length} העברות סוגרות את הכול</h3>` + s.transfers.map((t) => `<div class="item"><div class="l1">${esc(nameOf(t.from))} ← מעביר/ה ל${esc(nameOf(t.to))} <b>₪${t.ils.toLocaleString("he-IL", { minimumFractionDigits: 2 })}</b>
+        ${doneBtn(t.from, t.to, "ILS", t.ils)}</div></div>`).join("")
     : '<div class="bal">מאוזן — אין העברות</div>') + `<div class="sub">יתרה של כל אחד בשקלים:</div>` + nets;
 }
 // "Done": record the settlement transfer itself (ILS), so the balance goes to zero.
-$("#settle").addEventListener("click", async (ev) => {
+async function recordSettle(ev) {
   const b = ev.target.closest("[data-from]");
   if (!b) return;
-  if (!confirm(`לרשום ש${nameOf(b.dataset.from)} העביר/ה ל${nameOf(b.dataset.to)} ₪${b.dataset.ils}?`)) return;
+  const c = b.dataset.cur;
+  if (!confirm(`לרשום ש${nameOf(b.dataset.from)} העביר/ה ל${nameOf(b.dataset.to)} ${b.dataset.amt} ${SYM[c]}?`)) return;
   const n = now();
   try {
-    await api(P("/expenses"), { method: "POST", body: { kind: "transfer", currency: "ILS", amount: b.dataset.ils, payer: b.dataset.from, to_user: b.dataset.to, date: n.date, time: n.time, description: "סגירת חשבון" } });
+    await api(P("/expenses"), { method: "POST", body: { kind: "transfer", currency: c, amount: b.dataset.amt, payer: b.dataset.from, to_user: b.dataset.to, date: n.date, time: n.time, description: "איזון" } });
     await refresh(); await renderClose();
   } catch (e) { alert(e.message); }
-});
+}
+$("#settle").addEventListener("click", recordSettle);
+$("#balanceByCur").addEventListener("click", recordSettle);
 $("#rates").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const body = Object.fromEntries(new FormData(ev.target));
@@ -732,14 +700,6 @@ function wireOnce() {
     state.payer = b.dataset.payer;
     setSeg($("#payer"), "payer", state.payer);
     updateKind();
-  });
-  seg($("#split"), "split", "split", updateSplit);
-  $("#parts").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-part]");
-    if (!b) return;
-    const k = b.dataset.part;
-    state.parts = state.parts.includes(k) ? state.parts.filter((x) => x !== k) : [...state.parts, k];
-    updateSplit();
   });
   $("#toUser").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-to]");

@@ -4,7 +4,8 @@ Group version (up to 6 people) of [trip-expenses](https://github.com/eitanraf-gm
 
 **עברית.** אפליקציית ווב לטלפון (PWA) לקבוצה של עד 6 אנשים בטיול:
 - כל אחד מצטרף מהטלפון שלו דרך לינק הזמנה אחד (תקף 7 ימים, עד 6 חברים).
-- הוצאה מתחלקת בין כולם כברירת מחדל, או בין משתתפים שנבחרו, או רק על המשלם.
+- כל אחד רושם מה ששילם — רק תיעוד, בלי חלוקה ברישום. רק מי שרשם (או המנהל) יכול לערוך או למחוק; הכול מתועד.
+- לשונית "איזון": הסה"כ מתחלק שווה בין כל החברים → מי מעביר למי.
 - העברה בין חברים (מי העביר למי) מאזנת את היתרה ואינה עלות.
 - יתרה לכל אחד בכל מטבע (זלוטי, יורו, דולר, שקל), והבא/ה בתור לשלם.
 - תיעוד יומי, עלות אישית, קבלות עם קריאת AI, מרכז בקרה.
@@ -12,7 +13,8 @@ Group version (up to 6 people) of [trip-expenses](https://github.com/eitanraf-gm
 
 **English.** A mobile web app (PWA) for a group of up to 6 travellers:
 - One multi-use invite link (7 days, max 6 members).
-- Each expense is split among everyone by default, among selected members, or charged to the payer only.
+- Each member records what they paid (no split at entry). Only the recorder (or the admin) may edit or delete; everything is logged.
+- "Balance" tab: the total is divided equally among all members → who pays whom.
 - Member-to-member transfers settle balances and are never a cost.
 - Per-member balance per currency (PLN, EUR, USD, ILS) and "who pays next".
 - Daily view, personal cost, AI receipt reading, audit log.

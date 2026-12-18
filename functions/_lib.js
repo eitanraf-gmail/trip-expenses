@@ -25,11 +25,10 @@ function emptyLedger(users) {
   return r;
 }
 
-// Participants of an expense, in member order. Unknown keys are ignored; none left = everyone.
+// Group pot: no per-entry split. Every expense is shared equally by ALL current members
+// (balancing = total paid divided equally). The stored `parts` column is ignored.
 export function participants(e, users) {
-  const want = new Set(String(e.parts || "").split(",").map((s) => s.trim()).filter(Boolean));
-  const list = users.map((u) => u.key).filter((k) => want.has(k));
-  return list.length ? list : users.map((u) => u.key);
+  return users.map((u) => u.key);
 }
 
 // Each participant's share in minor units. Equal split; leftover grosz go to the first participants,

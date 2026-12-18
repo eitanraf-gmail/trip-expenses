@@ -22,42 +22,31 @@ test("equal split among everyone: 600 zł paid by A => A +500, others -100", () 
   for (const k of "bcdef") assert.equal(b[k].net, -10000);
 });
 
-test("split among some: dinner for 4 (a,b,c,d), paid by c", () => {
-  const b = balance([ex("c", 200, "a,b,c,d")], users);
-  assert.equal(b.c.net, 15000);
-  assert.equal(b.a.net, -5000);
-  assert.equal(b.e.net, 0);
-  assert.equal(b.f.net, 0);
-});
-
 test("odd grosz never get lost: 100 zł among 6 and 0.05 zł among 3", () => {
   const s = shares(ex("a", 100), users);
   assert.equal(sum(s), 10000);
   assert.ok(Math.max(...Object.values(s)) - Math.min(...Object.values(s)) <= 1);
-  assert.equal(sum(shares(ex("a", 0.05, "a,b,c"), users)), 5);
+  assert.equal(sum(shares(ex("a", 0.05), users)), 5);
 });
 
-test("unknown participant keys are ignored; none left = everyone", () => {
-  assert.deepEqual(Object.keys(shares(ex("a", 60, "a,zzz"), users)), ["a"]);
-  assert.equal(Object.keys(shares(ex("a", 60, "zzz"), users)).length, 6);
-});
-
-test("personal expense (only the payer) changes nobody's balance", () => {
-  const b = balance([ex("b", 89, "b")], users);
-  for (const k of "abcdef") assert.equal(b[k].net, 0);
-});
-
-test("transfer moves the balance to zero and is not a cost", () => {
-  const rows = [ex("a", 120, "a,b"), tr("b", "a", 60)];
+test("transfer settles and is not a cost: 120 by a => everyone owes 20; b pays a 20", () => {
+  const rows = [ex("a", 120), tr("b", "a", 20)];
   const b = balance(rows, users);
-  assert.equal(b.a.net, 0);
+  assert.equal(b.a.net, 8000);
   assert.equal(b.b.net, 0);
   const r = costReport(rows, users);
-  assert.equal(r.b.PLN.total, 6000);
+  assert.equal(r.b.PLN.total, 2000);
+});
+
+test("no per-entry split: stored parts are ignored, the total is divided by all members", () => {
+  const b = balance([ex("c", 600, "c"), ex("a", 60, "a,b")], users);
+  assert.equal(b.c.net, 60000 - 11000);
+  assert.equal(b.a.net, 6000 - 11000);
+  assert.equal(b.f.net, -11000);
 });
 
 test("the sum of all nets is always 0", () => {
-  const rows = [ex("a", 333.33), ex("b", 71.07, "b,c,d"), ex("f", 12.01, "a,f"), tr("c", "a", 10)];
+  const rows = [ex("a", 333.33), ex("b", 71.07), ex("f", 12.01), tr("c", "a", 10)];
   const b = balance(rows, users);
   assert.equal(sum(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.net]))), 0);
 });
@@ -107,20 +96,16 @@ test("daily per currency with running balance", () => {
   assert.equal(d[1].cumulative.a.net, 3000); // +50 -20
 });
 
-test("cost report: share per person, personal part, by category and sub", () => {
-  const r = costReport([ex("a", 60), ex("b", 30, "b", "PLN", { category: "קניות", sub: "ביגוד" })], users);
-  assert.equal(r.a.PLN.total, 1000);
-  assert.equal(r.b.PLN.total, 4000);
-  assert.equal(r.b.PLN.personal, 3000);
-  assert.deepEqual(r.b.PLN.bySub["קניות"], { "ביגוד": 3000 });
+test("cost report: equal share per person, by category and sub", () => {
+  const r = costReport([ex("a", 60), ex("b", 30, "", "PLN", { category: "קניות", sub: "ביגוד" })], users);
+  assert.equal(r.a.PLN.total, 1500);
+  assert.equal(r.b.PLN.total, 1500);
+  assert.deepEqual(r.b.PLN.bySub["קניות"], { "ביגוד": 500 });
 });
 
-test("validate: participants stored explicitly; transfer needs another member", () => {
-  const [row] = validate({ amount: "10", payer: "a", date: "2026-12-17", category: "אוכל" }, users, 1);
-  assert.equal(row.parts, "a,b,c,d,e,f"); // everyone at the time -> later joiners are not charged
-  const [row2] = validate({ amount: "10", payer: "a", date: "2026-12-17", parts: ["c", "a", "zz"] }, users, 1);
-  assert.equal(row2.parts, "a,c");
-  assert.equal(validate({ amount: "10", payer: "a", date: "2026-12-17", parts: ["zz"] }, users, 1)[1], "לא נבחרו משתתפים");
+test("validate: no participants stored; transfer needs another member", () => {
+  const [row] = validate({ amount: "10", payer: "a", date: "2026-12-17", category: "אוכל", parts: ["c"] }, users, 1);
+  assert.equal(row.parts, "");
   assert.ok(validate({ kind: "transfer", amount: "10", payer: "a", to_user: "a", date: "2026-12-17" }, users, 1)[1]);
   const [t] = validate({ kind: "transfer", amount: "10", payer: "a", to_user: "b", date: "2026-12-17" }, users, 1);
   assert.equal(t.to_user, "b");

@@ -84,14 +84,8 @@ export function validate(body, users, potId) {
   if (kind === "transfer") {
     to_user = String(body.to_user || "");
     if (!keys.includes(to_user) || to_user === String(body.payer)) return [null, "למי הועבר — לא תקין"];
-  } else {
-    const raw = Array.isArray(body.parts) ? body.parts : String(body.parts || "").split(",");
-    const want = new Set(raw.map((s) => String(s).trim()).filter(Boolean));
-    const list = keys.filter((k) => want.has(k));
-    if (want.size && !list.length) return [null, "לא נבחרו משתתפים"];
-    // Always store the actual participants, so someone who joins later is not charged for earlier expenses.
-    parts = (list.length ? list : keys).join(",");
   }
+  // No per-entry split: an expense is only a record of who paid. Balancing divides the total equally.
   const currency = CURRENCIES.includes(body.currency) ? body.currency : "PLN";
   // A category outside the list is a user-made one (typed under "אחר"); it becomes a button in the UI.
   const custom = String(body.category || "").trim().replace(/\s+/g, " ").slice(0, 30);
