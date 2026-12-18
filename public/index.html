@@ -77,6 +77,12 @@
         <fieldset>
           <legend id="payerLegend">מי שילם</legend>
           <div class="seg" id="payer"></div>
+          <button type="button" class="expense-only linkish" id="multiBtn">שילמו כמה אנשים? פיצול החשבון</button>
+          <div id="multi" class="hidden">
+            <p class="hint">כמה שילם כל אחד ואיך. נשמרת רשומה נפרדת לכל משלם, עם אותם פרטים וקבלה.</p>
+            <div id="multiRows"></div>
+            <div id="multiSum" class="sub"></div>
+          </div>
         </fieldset>
 
         <fieldset class="transfer-only hidden">

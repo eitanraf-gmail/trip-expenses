@@ -83,7 +83,8 @@ function updateKind() {
   const tr = state.kind === "transfer", dep = state.kind === "deposit";
   document.querySelectorAll(".expense-only").forEach((el) => el.classList.toggle("hidden", tr || dep));
   document.querySelectorAll(".transfer-only").forEach((el) => el.classList.toggle("hidden", !tr));
-  $("#methodWrap").classList.toggle("hidden", tr);
+  $("#methodWrap").classList.toggle("hidden", tr || multiOn);
+  if ((tr || dep) && multiOn) closeMulti();
   // "from the kitty" is a payer only for an expense
   $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
   if ((tr || dep) && state.payer === KITTY) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
@@ -136,6 +137,7 @@ function resetForm() {
   updateKind();
   $("#submitBtn").textContent = "שמירה";
   $("#cancelEdit").classList.add("hidden");
+  closeMulti();
 }
 
 function editExpense(e) {
@@ -169,6 +171,60 @@ function editExpense(e) {
 
 $("#cancelEdit").addEventListener("click", resetForm);
 
+// Duplicate: same details and receipt as a new record; amount and payer are filled in fresh.
+function dupExpense(e) {
+  editExpense(e);
+  const f = $("#form");
+  f.id.value = "";
+  f.receipt_key.value = e.receipt_key || "";
+  f.amount.value = "";
+  state.payer = ME.key;
+  setSeg($("#payer"), "payer", state.payer);
+  $("#submitBtn").textContent = "שמירה (רשומה חדשה)";
+  flash("שוכפל — הזן סכום, משלם ואמצעי תשלום");
+  f.amount.focus();
+}
+
+// Split one bill among several payers (each with cash/card). On save: one record per payer.
+// When editing, the original record becomes the part of its own payer (or the first part).
+let multiOn = false;
+const multiKeys = () => [...USERS.map((u) => u.key), KITTY];
+function openMulti() {
+  multiOn = true;
+  $("#multi").classList.remove("hidden");
+  $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
+  $("#multiBtn").textContent = "ביטול פיצול (משלם אחד)";
+  $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</span>
+    <input inputmode="decimal" placeholder="0">
+    <div class="seg small"><button type="button" data-m="card" class="on">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
+  const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
+  if (row) { row.querySelector("input").value = $("#form").amount.value; setMRow(row, state.method); }
+  multiSum();
+}
+function closeMulti() {
+  multiOn = false;
+  $("#multi").classList.add("hidden");
+  $("#methodWrap").classList.toggle("hidden", state.kind === "transfer");
+  $("#multiBtn").textContent = "שילמו כמה אנשים? פיצול החשבון";
+  $("#multiRows").innerHTML = "";
+}
+function setMRow(row, m) { row.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m)); }
+const g = (v) => Math.round(Number(String(v || "").replace(",", ".")) * 100) || 0;
+function multiParts() {
+  return [...$("#multiRows").querySelectorAll(".mrow")].map((r) => ({ payer: r.dataset.k, grosz: g(r.querySelector("input").value), method: r.querySelector("[data-m].on").dataset.m }))
+    .filter((p) => p.grosz > 0);
+}
+function multiSum() {
+  if (!multiOn) return;
+  const total = g($("#form").amount.value), done = multiParts().reduce((s, p) => s + p.grosz, 0), left = total - done;
+  $("#multiSum").innerHTML = `סה"כ החשבון ${pln(total, state.currency)} · חולק ${pln(done, state.currency)} · ` +
+    (left === 0 ? '<b class="pos">מאוזן ✓</b>' : `<b class="neg">${left > 0 ? "נותר" : "עודף"} ${pln(Math.abs(left), state.currency)}</b>`);
+}
+$("#multiBtn").addEventListener("click", () => (multiOn ? closeMulti() : openMulti()));
+$("#multiRows").addEventListener("input", multiSum);
+$("#multiRows").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) setMRow(b.closest(".mrow"), b.dataset.m); });
+$("#form").amount.addEventListener("input", multiSum);
+
 $("#form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target;
@@ -188,6 +244,31 @@ $("#form").addEventListener("submit", async (ev) => {
     time: f.time.value,
   };
   const btn = $("#submitBtn");
+  if (multiOn && state.kind === "expense") {
+    const parts = multiParts(), total = g(f.amount.value);
+    if (parts.reduce((s, p) => s + p.grosz, 0) !== total || !total) return flash("סכום החלקים חייב להיות שווה לסכום החשבון", true);
+    const tag = `חלק מחשבון ${pln(total, state.currency)}`;
+    const desc = body.description.includes("חלק מחשבון") ? body.description : (body.description ? body.description + " · " : "") + tag;
+    const first = parts.find((p) => p.payer === state.payer) || parts[0];
+    btn.disabled = true;
+    let saved = 0;
+    try {
+      for (const p of [first, ...parts.filter((x) => x !== first)]) {
+        const b2 = { ...body, payer: p.payer, method: p.method, amount: (p.grosz / 100).toFixed(2), description: parts.length > 1 ? desc : body.description };
+        if (p === first && f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body: b2 });
+        else await api(P("/expenses"), { method: "POST", body: b2 });
+        saved++;
+      }
+      flash(`נשמרו ${saved} רשומות ✓`);
+      resetForm();
+    } catch (e) {
+      flash(`שגיאה אחרי ${saved} רשומות: ${e.message}`, true);
+    } finally {
+      btn.disabled = false;
+      await refresh();
+    }
+    return;
+  }
   btn.disabled = true;
   try {
     if (f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body });
@@ -235,7 +316,7 @@ function renderBanner(b) {
 const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || POT?.role === "editor" || INFO?.isAdmin;
 // created_at is stored in UTC by SQLite -> show in the phone's local time
 const recAt = (e) => e.created_at ? new Date(e.created_at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
-const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${canEdit(e) ? '<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>' : ""}</div>`;
+const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${e.kind !== "transfer" ? '<button data-act="dup">שכפול</button>' : ""}${canEdit(e) ? `${e.kind !== "transfer" ? '<button data-act="split">פיצול</button>' : ""}<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>` : ""}</div>`;
 function renderList() {
   if (!EXPENSES.length) return ($("#items").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   let html = "", lastDate = "";
@@ -263,6 +344,8 @@ $("#items").addEventListener("click", async (ev) => {
   const id = Number(b.closest(".item").dataset.id);
   const e = EXPENSES.find((x) => x.id === id);
   if (b.dataset.act === "edit") editExpense(e);
+  if (b.dataset.act === "dup") dupExpense(e);
+  if (b.dataset.act === "split") { editExpense(e); openMulti(); }
   if (b.dataset.act === "del" && confirm(`למחוק ${pln(e.amount_grosz, e.currency)} (${e.category})?`)) {
     await api(P("/expenses/" + id), { method: "DELETE" });
     await refresh();
