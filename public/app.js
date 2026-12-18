@@ -59,7 +59,7 @@ function showTab(t) {
   if (t === "daily") renderDaily();
   if (t === "close") renderClose();
   if (t === "cost") renderCost();
-  if (t === "log") { renderLog(); renderDeleted(); renderVersion(); }
+  if (t === "log") { renderLog(); renderDeleted(); renderVersion(); renderAdmin(); }
   if (t === "receipts") renderReceipts();
 }
 
@@ -342,6 +342,26 @@ $("#deletedList").addEventListener("click", async (ev) => {
   try { await api(P(`/expenses/${b.dataset.restore}`), { method: "PATCH", body: { restore: true } }); await refresh(); renderLog(); renderDeleted(); }
   catch (e) { alert(e.message); b.disabled = false; }
 });
+// Admin maintenance (reset / purge) — no need for the Cloudflare console
+function renderAdmin() {
+  $("#adminCard").classList.toggle("hidden", !INFO?.isAdmin);
+  if (!INFO?.isAdmin) return;
+  const rows = [...EXPENSES].sort((a, b) => a.id - b.id);
+  $("#adminKeep").innerHTML = rows.length ? rows.map((e) => `<label class="keep"><input type="checkbox" value="${e.id}">
+      #${e.id} · ${pln(e.amount_grosz, e.currency)} · ${e.kind === "transfer" ? "העברה" : esc(e.category)} · ${esc(nameOf(e.payer))} · ${esc(fmtD(e.date))}</label>`).join("")
+    : '<div class="ev">אין רשומות פעילות.</div>';
+}
+async function adminCall(body, question) {
+  if (prompt(question + '\nלאישור הקלד: אפס') !== "אפס") return;
+  try { const r = await api(P("/admin"), { method: "POST", body }); alert(r.deleted); await refresh(); renderLog(); renderDeleted(); renderAdmin(); }
+  catch (e) { alert(e.message); }
+}
+$("#adminReset").addEventListener("click", () => {
+  const keep = [...$("#adminKeep").querySelectorAll("input:checked")].map((i) => Number(i.value));
+  adminCall({ action: "reset", keep }, `יימחקו לצמיתות כל הרשומות חוץ מ-${keep.length} מסומנות, והיומן ינוקה. אין ביטול מתוך האפליקציה.`);
+});
+$("#adminPurge").addEventListener("click", () => adminCall({ action: "purge" }, "הרשומות שברשימת \"רשומות שנמחקו\" יימחקו לצמיתות ולא יהיה אפשר לשחזר אותן."));
+
 async function renderVersion() {
   let v = null;
   try { v = await (await fetch("/version.json", { cache: "no-store" })).json(); } catch {}

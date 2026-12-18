@@ -95,3 +95,7 @@ table.nets tr.tot td { border-top: 1px solid #ccd; font-weight: 600; }
 input[type=date], input[type=time] { -webkit-appearance:none; appearance:none; min-height:46px; direction:ltr; text-align:right; display:block; }
 input::-webkit-date-and-time-value { text-align:right; min-height:1.2em; }
 .picked { margin-top:6px; font-weight:600; color:var(--on); }
+label.keep { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+label.keep input { width:auto; }
+#adminCard button { margin-top:10px; width:100%; padding:10px; border-radius:10px; border:1px solid var(--line); background:#fff; }
+#adminCard button.danger { background:#b42318; color:#fff; border-color:#b42318; }

@@ -149,6 +149,13 @@
         <p class="hint">כל חבר יכול למחוק. רשומה שנמחקה לא נעלמת: היא מופיעה כאן עם מי מחק ומתי, ואפשר לשחזר אותה.</p>
         <div id="deletedList"></div>
       </div>
+      <div class="card hidden" id="adminCard">
+        <h3>ניהול — מנהל בלבד</h3>
+        <p class="hint">איפוס: סמן את הרשומות שנשארות. כל השאר נמחק לצמיתות (גם רשומות שכבר נמחקו), והיומן מתנקה. הפעולה עצמה נרשמת ביומן.</p>
+        <div id="adminKeep"></div>
+        <button type="button" class="danger" id="adminReset">איפוס — מחק את כל מה שלא מסומן</button>
+        <button type="button" class="ghost" id="adminPurge">מחיקה לצמיתות של "רשומות שנמחקו"</button>
+      </div>
       <div id="logList"></div>
     </section>
 

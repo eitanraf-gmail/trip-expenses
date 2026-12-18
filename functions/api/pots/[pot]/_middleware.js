@@ -64,6 +64,7 @@ function describe(method, rest, service) {
   if (rest === "/receipts/attach") return "שיוך קבלה לרשומה";
   if (rest.startsWith("/receipts/") && method === "DELETE") return "מחיקת קובץ קבלה";
   if (rest.startsWith("/receipts") && method === "POST") return "העלאת קבלה";
+  if (rest === "/admin") return "ניהול (מנהל)";
   if (rest === "/settings") return "עדכון שער סגירה";
   if (rest === "/invites" && method === "POST") return "יצירת לינק הזמנה";
   return `${method} ${rest}`;
