@@ -35,11 +35,20 @@ export async function onRequest(context) {
   let body = {};
   if ((res.headers.get("content-type") || "").includes("json")) body = await res.clone().json().catch(() => ({}));
   const ok = res.ok && !body.error;
-  await logEvent(env, { potId, user: data.user, action, ok, detail: detail(rest, res.status, body) });
+  await logEvent(env, { potId, user: data.user, action, ok, detail: detail(rest, res.status, body, members) });
   return res;
 }
 
-const fmt = (e) => e && `${(e.amount_grosz / 100).toFixed(2)} ${e.currency} · ${e.category}${e.sub ? " · " + e.sub : ""}${e.leg ? " · " + e.leg : ""}`;
+// One readable line per record, so a deleted record stays fully documented in the log
+function fmt(e, members = []) {
+  if (!e) return "";
+  const nm = (k) => members.find((m) => m.key === String(k))?.name ?? k;
+  const amt = `${(e.amount_grosz / 100).toFixed(2)} ${e.currency}`;
+  const head = e.kind === "transfer" ? `העברה ${amt} · ${nm(e.payer)} העביר/ה ל${nm(e.to_user)}`
+    : `${amt} · ${e.category}${e.sub ? " · " + e.sub : ""} · שילם/ה ${nm(e.payer)}`;
+  const parts = e.kind === "transfer" || !e.parts ? "" : ` · משתתפים: ${String(e.parts).split(",").map(nm).join(", ")}`;
+  return `${head}${parts} · ${e.date}${e.place ? " · " + e.place : ""}${e.description ? " · " + e.description : ""}`;
+}
 
 function describe(method, rest, service) {
   if (method === "GET") {
@@ -51,6 +60,7 @@ function describe(method, rest, service) {
   if (rest === "/expenses" && method === "POST") return "הוספת רשומה";
   if (rest.startsWith("/expenses/") && method === "PUT") return "עדכון רשומה #" + rest.split("/")[2];
   if (rest.startsWith("/expenses/") && method === "DELETE") return "מחיקת רשומה #" + rest.split("/")[2];
+  if (rest.startsWith("/expenses/") && method === "PATCH") return "שחזור רשומה #" + rest.split("/")[2];
   if (rest === "/receipts/attach") return "שיוך קבלה לרשומה";
   if (rest.startsWith("/receipts/") && method === "DELETE") return "מחיקת קובץ קבלה";
   if (rest.startsWith("/receipts") && method === "POST") return "העלאת קבלה";
@@ -59,9 +69,9 @@ function describe(method, rest, service) {
   return `${method} ${rest}`;
 }
 
-function detail(rest, status, b) {
+function detail(rest, status, b, members) {
   if (b.error) return `${b.error}${b.raw ? " | " + String(b.raw).slice(0, 150) : ""} (${status})`;
-  if (b.expense) return fmt(b.expense);
+  if (b.expense) return fmt(b.expense, members);
   if (b.deleted) return b.deleted;
   if (rest.startsWith("/receipts")) return b.scan ? `נקרא אוטומטית: ${b.scan.amount ?? "?"} ${b.scan.currency ?? ""} ${b.scan.place ?? ""}${b.model ? " · " + b.model.split("/").pop() : ""}` : "נשמרה (בלי קריאה)";
   if (b.settings) return Object.entries(b.settings).map(([k, v]) => `${k}=${v}`).join(", ");

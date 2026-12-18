@@ -19,8 +19,20 @@ export async function onRequestPut({ request, env, data, params }) {
 export async function onRequestDelete({ env, data, params }) {
   if (data.service) return json({ error: "read only" }, 403);
   const res = await env.DB.prepare(
-    `UPDATE expenses SET deleted=1, updated_by=?, updated_at=datetime('now') WHERE id=? AND pot_id=? AND deleted=0 RETURNING id`
+    `UPDATE expenses SET deleted=1, updated_by=?, updated_at=datetime('now') WHERE id=? AND pot_id=? AND deleted=0 RETURNING *`
   ).bind(data.user.key, params.id, data.pot.id).first();
   if (!res) return json({ error: "not found" }, 404);
-  return json({ ok: true });
+  return json({ ok: true, expense: res }); // the full row goes to the activity log
+}
+
+// Restore a deleted record (PATCH {restore:true}); logged like any change
+export async function onRequestPatch({ request, env, data, params }) {
+  if (data.service) return json({ error: "read only" }, 403);
+  const body = await request.json().catch(() => ({}));
+  if (!body.restore) return json({ error: "bad request" }, 400);
+  const res = await env.DB.prepare(
+    `UPDATE expenses SET deleted=0, updated_by=?, updated_at=datetime('now') WHERE id=? AND pot_id=? AND deleted=1 RETURNING *`
+  ).bind(data.user.key, params.id, data.pot.id).first();
+  if (!res) return json({ error: "not found" }, 404);
+  return json({ expense: res });
 }

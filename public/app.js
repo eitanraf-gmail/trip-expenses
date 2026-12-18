@@ -59,7 +59,7 @@ function showTab(t) {
   if (t === "daily") renderDaily();
   if (t === "close") renderClose();
   if (t === "cost") renderCost();
-  if (t === "log") { renderLog(); renderVersion(); }
+  if (t === "log") { renderLog(); renderDeleted(); renderVersion(); }
   if (t === "receipts") renderReceipts();
 }
 
@@ -345,6 +345,23 @@ async function renderLog() {
       ${e.detail ? `<div class="l2">${esc(e.detail)}</div>` : ""}</div>`).join("")
     : '<div class="ev">אין פעולות להצגה.</div>';
 }
+async function renderDeleted() {
+  let rows = [];
+  try { ({ expenses: rows } = await api(P("/expenses/deleted"))); }
+  catch (e) { $("#deletedList").innerHTML = `<div class="ev bad">לא ניתן לטעון: ${esc(e.message)}</div>`; return; }
+  const when = (at) => at ? new Date(at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+  $("#deletedList").innerHTML = rows.length ? rows.map((e) => `<div class="ev" data-id="${e.id}">
+      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? `${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}` : `${esc(e.category)} · שילם/ה ${esc(nameOf(e.payer))}`} · ${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}</div>
+      <div class="l2">נמחק ע"י ${esc(nameOf(e.updated_by))} · ${when(e.updated_at)} <button type="button" data-restore="${e.id}">שחזור</button></div></div>`).join("")
+    : '<div class="ev">אין רשומות שנמחקו.</div>';
+}
+$("#deletedList").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-restore]");
+  if (!b || !confirm("לשחזר את הרשומה?")) return;
+  b.disabled = true;
+  try { await api(P(`/expenses/${b.dataset.restore}`), { method: "PATCH", body: { restore: true } }); await refresh(); renderLog(); renderDeleted(); }
+  catch (e) { alert(e.message); b.disabled = false; }
+});
 async function renderVersion() {
   let v = null;
   try { v = await (await fetch("/version.json", { cache: "no-store" })).json(); } catch {}
