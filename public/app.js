@@ -213,7 +213,9 @@ function renderBanner(b) {
 // ---------- list ----------
 // Only who recorded an entry, or the pot owner / admin, may edit or delete it (the server enforces it too).
 const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || INFO?.isAdmin;
-const btns = (e) => `<div class="btns"><span class="by">רשם/ה: ${esc(nameOf(e.created_by))}</span>${canEdit(e) ? '<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>' : ""}</div>`;
+// created_at is stored in UTC by SQLite -> show in the phone's local time
+const recAt = (e) => e.created_at ? new Date(e.created_at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${canEdit(e) ? '<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>' : ""}</div>`;
 function renderList() {
   if (!EXPENSES.length) return ($("#items").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   let html = "", lastDate = "";
@@ -544,7 +546,7 @@ function fillFromScan(s) {
   const f = $("#form");
   if (s.amount) f.amount.value = s.amount.toFixed(2);
   if (s.currency) { state.currency = s.currency; setSeg($("#currency"), "currency", s.currency); }
-  if (s.date) f.date.value = s.date;
+  if (s.date) { f.date.value = s.date; }
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
   if (s.description) f.description.value = s.description;

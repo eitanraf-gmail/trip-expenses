@@ -64,6 +64,15 @@
         </label>
 
         <fieldset>
+          <legend>מתי שולם בפועל</legend>
+          <div class="row">
+            <label><span>תאריך התשלום</span><input name="date" type="date" required></label>
+            <label><span>שעה (לא חובה)</span><input name="time" type="time"></label>
+          </div>
+          <div class="hint">מועד הרישום נשמר אוטומטית ומוצג ברשימה.</div>
+        </fieldset>
+
+        <fieldset>
           <legend id="payerLegend">מי שילם</legend>
           <div class="seg" id="payer"></div>
         </fieldset>
@@ -82,11 +91,6 @@
 
         <label><span>מקום</span><input name="place" placeholder="למשל: מסעדה בקז'ימייז'"></label>
         <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
-
-        <div class="row">
-          <label><span>תאריך</span><input name="date" type="date" required></label>
-          <label><span>שעה</span><input name="time" type="time"></label>
-        </div>
 
         <fieldset class="expense-only">
           <legend>אמצעי תשלום</legend>
