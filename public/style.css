@@ -91,3 +91,7 @@ ul.owes li.me { font-weight: 600; }
 
 table.nets tr.tot td { border-top: 1px solid #ccd; font-weight: 600; }
 .btns .by { font-size: 0.85em; color: #667; margin-inline-end: auto; }
+/* iOS Safari: native date/time fields can render empty or collapsed, especially in RTL */
+input[type=date], input[type=time] { -webkit-appearance:none; appearance:none; min-height:46px; direction:ltr; text-align:right; display:block; }
+input::-webkit-date-and-time-value { text-align:right; min-height:1.2em; }
+.picked { margin-top:6px; font-weight:600; color:var(--on); }

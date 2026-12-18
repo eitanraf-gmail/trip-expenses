@@ -99,6 +99,14 @@ function now() {
   return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
 }
 
+// Visible echo of the chosen paid date (some phones show the native date field empty after picking).
+function showPicked() {
+  const v = $("#form").date.value;
+  $("#datePicked").textContent = v ? `נבחר: ${dayLabel(v)}.${v.slice(0, 4)}` : "לא נבחר תאריך";
+}
+$("#form").date.addEventListener("change", showPicked);
+$("#form").date.addEventListener("input", showPicked);
+
 function resetForm() {
   const f = $("#form");
   f.reset();
@@ -107,6 +115,7 @@ function resetForm() {
   const n = now();
   f.date.value = n.date;
   f.time.value = n.time;
+  showPicked();
   state.payer = ME.key;
   state.to = null;
   state.kind = "expense";
@@ -132,6 +141,7 @@ function editExpense(e) {
   f.description.value = e.description;
   f.date.value = e.date;
   f.time.value = e.time;
+  showPicked();
   state.payer = e.payer;
   state.to = e.to_user || null;
   state.category = e.category;
@@ -546,7 +556,7 @@ function fillFromScan(s) {
   const f = $("#form");
   if (s.amount) f.amount.value = s.amount.toFixed(2);
   if (s.currency) { state.currency = s.currency; setSeg($("#currency"), "currency", s.currency); }
-  if (s.date) { f.date.value = s.date; }
+  if (s.date) { f.date.value = s.date; showPicked(); }
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
   if (s.description) f.description.value = s.description;
