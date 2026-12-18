@@ -118,3 +118,22 @@ test("parseScan: currencies and categories of the group app", () => {
   assert.equal(parseScan('{"amount": 50, "category":"מסעדה", "sub":"קפה"}').sub, "קפה");
   assert.equal(parseScan('{"amount": 50, "category":"טיסות"}').category, undefined); // no flights in the group app
 });
+
+test("shared kitty: deposits count as payment, kitty spending is split equally, leftover is paid back", () => {
+  const two = users.slice(0, 2); // a deposited 400, b 200, kitty spent 300 => each consumed 150
+  const b = balance([tr("a", "kitty", 400), tr("b", "kitty", 200), ex("kitty", 300)], two);
+  assert.equal(b.a.net, 25000);
+  assert.equal(b.b.net, 5000);
+  assert.equal(b.kitty.net, -30000); // 300 cash should still be in the kitty
+  const t = minTransfers(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.net])));
+  assert.deepEqual(t, [{ from: "kitty", to: "a", amount: 25000 }, { from: "kitty", to: "b", amount: 5000 }]);
+  // after paying out, everything is balanced
+  const after = balance([tr("a", "kitty", 400), tr("b", "kitty", 200), ex("kitty", 300), tr("kitty", "a", 250), tr("kitty", "b", 50)], two);
+  assert.deepEqual(Object.values(after).map((v) => v.net), [0, 0, 0]);
+});
+
+test("validate: kitty may pay an expense and receive a deposit, but not deposit to itself", () => {
+  assert.equal(validate({ amount: "50", payer: "kitty", date: "2026-12-17", kind: "expense", category: "אוכל" }, users, 1)[1], null);
+  assert.equal(validate({ amount: "200", payer: "a", to_user: "kitty", date: "2026-12-17", kind: "transfer" }, users, 1)[1], null);
+  assert.notEqual(validate({ amount: "5", payer: "kitty", to_user: "kitty", date: "2026-12-17", kind: "transfer" }, users, 1)[1], null);
+});

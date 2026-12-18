@@ -50,6 +50,7 @@
         <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
           <button type="button" data-kind="expense" class="on">הוצאה</button>
+          <button type="button" data-kind="deposit">הפקדה לקופה</button>
           <button type="button" data-kind="transfer">העברה בין חברים</button>
         </div>
         <div class="seg small" id="currency">
@@ -93,7 +94,7 @@
         <label><span>מקום</span><input name="place" placeholder="למשל: מסעדה בקז'ימייז'"></label>
         <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
 
-        <fieldset class="expense-only">
+        <fieldset id="methodWrap">
           <legend>אמצעי תשלום</legend>
           <div class="seg" id="method">
             <button type="button" data-method="card" class="on">כרטיס / טלפון</button>

@@ -1,5 +1,5 @@
 // D1 access helpers.
-import { toGrosz, CURRENCIES, SUBCATEGORIES } from "./_lib.js";
+import { toGrosz, CURRENCIES, SUBCATEGORIES, KITTY } from "./_lib.js";
 
 export const CATEGORIES = ["אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
 export const METHODS = ["card", "cash"];
@@ -74,7 +74,7 @@ export function cleanName(v) {
 // parts: participants of an expense (array or comma list of member keys; empty = everyone).
 // to_user: receiver of a transfer.
 export function validate(body, users, potId) {
-  const keys = users.map((u) => u.key);
+  const keys = [...users.map((u) => u.key), KITTY]; // the shared kitty may pay, receive deposits and pay out
   const amount = toGrosz(body.amount);
   if (amount == null) return [null, "סכום לא תקין"];
   if (!keys.includes(String(body.payer))) return [null, "משלם לא תקין"];

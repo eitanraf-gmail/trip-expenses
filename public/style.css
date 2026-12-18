@@ -102,3 +102,4 @@ label.keep input { width:auto; }
 .mem { display:flex; align-items:center; gap:6px; padding:4px 0; }
 button.mini { padding:3px 8px; font-size:13px; border-radius:8px; border:1px solid var(--line); background:#fff; width:auto; }
 button.mini.danger { color:#b42318; border-color:#b42318; }
+button.mini.on { background:var(--on); color:#fff; border-color:var(--on); }

@@ -47,7 +47,8 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const nameOf = (k) => USERS.find((u) => u.key === k)?.name ?? k;
+const KITTY = "kitty";
+const nameOf = (k) => k === KITTY ? "קופה משותפת" : USERS.find((u) => u.key === k)?.name ?? k;
 
 // ---------- tabs ----------
 document.querySelectorAll(".tabs button").forEach((b) =>
@@ -77,11 +78,16 @@ function setSeg(container, attr, value) {
   container.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset[attr] === value));
 }
 
+// kind: expense | deposit (member -> shared kitty; stored as a transfer to KITTY) | transfer (member -> member)
 function updateKind() {
-  const tr = state.kind === "transfer";
-  document.querySelectorAll(".expense-only").forEach((el) => el.classList.toggle("hidden", tr));
+  const tr = state.kind === "transfer", dep = state.kind === "deposit";
+  document.querySelectorAll(".expense-only").forEach((el) => el.classList.toggle("hidden", tr || dep));
   document.querySelectorAll(".transfer-only").forEach((el) => el.classList.toggle("hidden", !tr));
-  $("#payerLegend").textContent = tr ? "מי העביר/ה" : "מי שילם";
+  $("#methodWrap").classList.toggle("hidden", tr);
+  // "from the kitty" is a payer only for an expense
+  $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
+  if ((tr || dep) && state.payer === KITTY) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
+  $("#payerLegend").textContent = tr ? "מי העביר/ה" : dep ? "מי הפקיד/ה לקופה" : "מי שילם";
   if (tr && (!state.to || state.to === state.payer)) state.to = (USERS.find((u) => u.key !== state.payer) || {}).key || null;
   $("#toUser").innerHTML = USERS.filter((u) => u.key !== state.payer).map((u) => `<button type="button" data-to="${esc(u.key)}" class="${u.key === state.to ? "on" : ""}">${esc(u.name)}</button>`).join("");
   updateSplit();
@@ -89,7 +95,7 @@ function updateKind() {
 
 // No split on entry: an expense only records who paid. Balancing (tab "איזון") divides the total equally.
 function updateSplit() {
-  $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההעברה" : "סכום") + " (" + SYM[state.currency] + ")";
+  $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההעברה" : state.kind === "deposit" ? "סכום ההפקדה" : "סכום") + " (" + SYM[state.currency] + ")";
 }
 
 // ---------- form ----------
@@ -147,9 +153,9 @@ function editExpense(e) {
   state.category = e.category;
   state.sub = e.sub || "";
   state.method = e.method;
-  state.kind = e.kind;
+  state.kind = e.kind === "transfer" && e.to_user === KITTY ? "deposit" : e.kind;
   state.currency = e.currency;
-  setSeg($("#kind"), "kind", e.kind);
+  setSeg($("#kind"), "kind", state.kind);
   setSeg($("#currency"), "currency", e.currency);
   setSeg($("#payer"), "payer", state.payer);
   setSeg($("#method"), "method", state.method);
@@ -168,11 +174,11 @@ $("#form").addEventListener("submit", async (ev) => {
   const f = ev.target;
   const body = {
     receipt_key: f.receipt_key.value || null,
-    kind: state.kind,
+    kind: state.kind === "deposit" ? "transfer" : state.kind,
     currency: state.currency,
     amount: f.amount.value,
     payer: state.payer,
-    to_user: state.kind === "transfer" ? state.to : "",
+    to_user: state.kind === "transfer" ? state.to : state.kind === "deposit" ? KITTY : "",
     category: state.category === "אחר" && $("#form").newcat.value.trim() ? $("#form").newcat.value.trim() : state.category,
     sub: state.sub,
     method: state.method,
@@ -208,21 +214,25 @@ function flash(t, err) {
 // Signed net in one currency: + the group owes this person, − this person owes the group.
 const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g), cur);
 function renderBanner(b) {
-  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => b.balances[c][u.key].paid));
+  // paid = own payments + deposits to the shared kitty
+  const dep = (c, k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
+  const paid = (c, k) => b.balances[c][k].paid + dep(c, k);
+  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => paid(c, u.key)));
   const amt = (v) => v ? (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
-  const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => `<td>${amt(b.balances[c][u.key].paid)}</td>`).join("")}</tr>`).join("");
-  const mine = curs.map((c) => b.balances[c][ME.key].paid ? pln(b.balances[c][ME.key].paid, c) : null).filter(Boolean);
+  const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => `<td>${amt(paid(c, u.key))}</td>`).join("")}</tr>`).join("");
+  const mine = curs.map((c) => paid(c, ME.key) ? pln(paid(c, ME.key), c) : null).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${mine.length ? "שילמת עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
-    ${curs.length ? `<div class="sub">כמה כל אחד שילם:</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
-      <tr class="tot"><td>סה"כ</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
+    ${curs.length ? `<div class="sub">כמה כל אחד שילם (כולל הפקדות לקופה):</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
+      <tr class="tot"><td>סה"כ הוצאות</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
     <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
+    ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(-b.balances[c][KITTY].net, c)}</b></div>`).join("")}
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
 
 // ---------- list ----------
 // Only who recorded an entry, or the pot owner / admin, may edit or delete it (the server enforces it too).
-const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || INFO?.isAdmin;
+const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || POT?.role === "editor" || INFO?.isAdmin;
 // created_at is stored in UTC by SQLite -> show in the phone's local time
 const recAt = (e) => e.created_at ? new Date(e.created_at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${canEdit(e) ? '<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>' : ""}</div>`;
@@ -233,14 +243,14 @@ function renderList() {
     if (e.date !== lastDate) { html += `<h3>${e.date}</h3>`; lastDate = e.date; }
     if (e.kind === "transfer") {
       html += `<div class="item transfer" data-id="${e.id}">
-        <div class="l1">↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}</div>
+        <div class="l1">${e.to_user === KITTY ? `💰 <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} הפקיד/ה לקופה${e.method === "cash" ? " · מזומן" : " · כרטיס"}` : `↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}`}</div>
         <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
         ${btns(e)}
       </div>`;
       continue;
     }
     html += `<div class="item" data-id="${e.id}">
-      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${e.method === "cash" ? "· מזומן" : ""}</div>
+      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.payer === KITTY ? "💰 מהקופה" : esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} · ${e.method === "cash" ? "מזומן" : "כרטיס"}</div>
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
       ${btns(e)}
     </div>`;
@@ -458,17 +468,21 @@ async function renderCost() {
 // ---------- close (ILS settlement) ----------
 async function renderClose() {
   const b = await api(P("/balance"));
-  const used = (c) => USERS.some((u) => b.balances[c][u.key].paid || b.balances[c][u.key].net);
+  const ALL = [...USERS, { key: KITTY, name: "💰 קופה משותפת" }];
+  const used = (c) => ALL.some((u) => b.balances[c][u.key].paid || b.balances[c][u.key].net);
   const curs = ["PLN", "EUR", "USD", "ILS"].filter(used);
   const amt = (v) => (Math.abs(v) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const doneBtn = (from, to, cur, major) => `<button type="button" class="settle-btn" data-from="${esc(from)}" data-to="${esc(to)}" data-cur="${cur}" data-amt="${major}">בוצע ✓</button>`;
   // 1) per currency: paid / equal share / balance, and who pays whom (no rate needed)
   const perCur = curs.map((c) => {
     const L = b.balances[c];
-    const rows = USERS.map((u) => { const r = L[u.key]; return `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td><td>${amt(r.paid)}</td><td>${amt(r.consumed)}</td>
-      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`; }).join("");
-    const debt = USERS.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
-    const cred = USERS.map((u) => ({ k: u.key, v: L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    // members: paid = own payments + deposits to the kitty (− payouts received from it)
+    const dep = (k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
+    const rows = USERS.map((u) => { const r = L[u.key]; const d = dep(u.key); return `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td><td>${amt(r.paid)}${d ? `<div class="sub">+ הפקיד ${amt(d)}</div>` : ""}</td><td>${amt(r.consumed)}</td>
+      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`; }).join("")
+      + (L[KITTY].paid || L[KITTY].received ? `<tr><td>💰 קופה</td><td>${amt(L[KITTY].paid)}</td><td>—</td><td class="${L[KITTY].net ? "neg" : ""}">${L[KITTY].net < 0 ? "נשאר " + amt(L[KITTY].net) : L[KITTY].net > 0 ? "חסר " + amt(L[KITTY].net) : "ריקה"}</td></tr>` : "");
+    const debt = ALL.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    const cred = ALL.map((u) => ({ k: u.key, v: L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
     const tr = []; let i = 0, j = 0;
     while (i < debt.length && j < cred.length) {
       const a = Math.min(debt[i].v, cred[j].v);
@@ -479,7 +493,7 @@ async function renderClose() {
       <table class="nets"><tr><th></th><th>שילם</th><th>חלק</th><th>יתרה</th></tr>${rows}</table>
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
-  $("#balanceByCur").innerHTML = curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>';
+  $("#balanceByCur").innerHTML = kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
   // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
     ${used("PLN") || b.rate ? `<label><span>שער מוסכם: ₪ לזלוטי אחד</span><input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>` : ""}
@@ -488,12 +502,38 @@ async function renderClose() {
     <button class="primary" type="submit">חישוב בשקלים</button>`;
   const s = b.settlement;
   if (!s) return ($("#settle").innerHTML = '<div class="sub">לסגירה סופית בשקלים: הזינו שער לכל מטבע.</div>');
-  const nets = `<table>${USERS.map((u) => `<tr><td>${esc(u.name)}</td><td class="${s.nets[u.key] > 0 ? "pos" : s.nets[u.key] < 0 ? "neg" : ""}">${s.nets[u.key] > 0 ? "מגיע " : s.nets[u.key] < 0 ? "חייב " : ""}₪${amt(s.nets[u.key])}</td></tr>`).join("")}</table>`;
+  const nets = `<table>${ALL.filter((u) => u.key !== KITTY || s.nets[KITTY]).map((u) => `<tr><td>${esc(u.name)}</td><td class="${s.nets[u.key] > 0 ? "pos" : s.nets[u.key] < 0 ? "neg" : ""}">${s.nets[u.key] > 0 ? "מגיע " : s.nets[u.key] < 0 ? "חייב " : ""}₪${amt(s.nets[u.key])}</td></tr>`).join("")}</table>`;
   $("#settle").innerHTML = (s.transfers.length
     ? `<h3>בשקלים: ${s.transfers.length} העברות סוגרות את הכול</h3>` + s.transfers.map((t) => `<div class="item"><div class="l1">${esc(nameOf(t.from))} ← מעביר/ה ל${esc(nameOf(t.to))} <b>₪${t.ils.toLocaleString("he-IL", { minimumFractionDigits: 2 })}</b>
         ${doneBtn(t.from, t.to, "ILS", t.ils)}</div></div>`).join("")
     : '<div class="bal">מאוזן — אין העברות</div>') + `<div class="sub">יתרה של כל אחד בשקלים:</div>` + nets;
 }
+// Shared kitty summary per currency: who deposited (cash/card), what it was spent on, and the cash that should be left
+function kittyCard() {
+  const amt = (v) => (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const how = (e) => (e.method === "cash" ? "cash" : "card");
+  const out = [];
+  for (const c of ["PLN", "EUR", "USD", "ILS"]) {
+    const rows = EXPENSES.filter((e) => e.currency === c && (e.payer === KITTY || e.to_user === KITTY));
+    if (!rows.length) continue;
+    const deps = rows.filter((e) => e.kind === "transfer" && e.to_user === KITTY);
+    const spent = rows.filter((e) => e.kind !== "transfer" && e.payer === KITTY);
+    const paidOut = rows.filter((e) => e.kind === "transfer" && e.payer === KITTY);
+    const sum = (l) => l.reduce((s, e) => s + e.amount_grosz, 0);
+    const byM = USERS.map((u) => { const l = deps.filter((e) => e.payer === u.key); return l.length ? `<tr><td>${esc(u.name)}</td><td>${amt(sum(l))}</td><td>${amt(sum(l.filter((e) => how(e) === "cash")))}</td><td>${amt(sum(l.filter((e) => how(e) === "card")))}</td></tr>` : ""; }).join("");
+    const cats = {};
+    for (const e of spent) (cats[e.category] ||= []).push(e);
+    const byC = Object.entries(cats).sort((a, b) => sum(b[1]) - sum(a[1])).map(([k, l]) => `<tr><td>${esc(k)}</td><td>${amt(sum(l))}</td><td>${amt(sum(l.filter((e) => how(e) === "cash")))}</td><td>${amt(sum(l.filter((e) => how(e) === "card")))}</td></tr>`).join("");
+    const left = sum(deps) - sum(spent) - sum(paidOut);
+    out.push(`<div class="card"><h3>💰 קופה משותפת · ${SYM[c]}</h3>
+      <div class="bal">אמור להיות בקופה: ${pln(left, c)}</div>
+      <div class="sub">הופקד ${pln(sum(deps), c)} · הוצא ${pln(sum(spent), c)}${paidOut.length ? ` · הוחזר ${pln(sum(paidOut), c)}` : ""}</div>
+      ${byM ? `<div class="sub">הפקדות:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byM}</table>` : ""}
+      ${byC ? `<div class="sub">על מה הוצא מהקופה:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byC}</table>` : ""}</div>`);
+  }
+  return out.join("");
+}
+
 // "Done": record the settlement transfer itself (ILS), so the balance goes to zero.
 async function recordSettle(ev) {
   const b = ev.target.closest("[data-from]");
@@ -596,8 +636,8 @@ async function renameMe() {
 document.addEventListener("click", (e) => { if (e.target.closest("#who, [data-rename]")) renameMe(); });
 
 function renderMembers() {
-  const adm = (u) => INFO.isAdmin ? ` <button type="button" class="mini" data-mrename="${esc(u.key)}">שם</button>${u.key === ME.key ? "" : ` <button type="button" class="mini danger" data-mremove="${esc(u.key)}">הסרה</button>`}` : "";
-  $("#members").innerHTML = USERS.map((u) => `<div class="mem">${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}${adm(u)}</div>`).join("") +
+  const adm = (u) => INFO.isAdmin ? ` <button type="button" class="mini" data-mrename="${esc(u.key)}">שם</button>${u.role === "owner" ? "" : ` <button type="button" class="mini${u.role === "editor" ? " on" : ""}" data-mrole="${esc(u.key)}">${u.role === "editor" ? "✓ עורך/ת" : "הרשאת עריכה"}</button>`}${u.key === ME.key ? "" : ` <button type="button" class="mini danger" data-mremove="${esc(u.key)}">הסרה</button>`}` : "";
+  $("#members").innerHTML = USERS.map((u) => `<div class="mem">${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : u.role === "editor" ? " · עורך/ת" : ""}${u.key === ME.key ? " (את/ה)" : ""}${adm(u)}</div>`).join("") +
     `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#inviteBtn").classList.toggle("hidden", POT.role !== "owner" || USERS.length >= 6);
@@ -606,7 +646,15 @@ function renderMembers() {
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
 // Admin: fix a member's name / take a member out of the pot
 $("#members").addEventListener("click", async (ev) => {
-  const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]");
+  const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]"), g = ev.target.closest("button[data-mrole]");
+  if (g) {
+    const u = USERS.find((x) => x.key === g.dataset.mrole);
+    const toEditor = u.role !== "editor";
+    if (!confirm(toEditor ? `לתת ל${u.name} הרשאה לערוך ולמחוק כל רשומה (לא רק שלו/ה)?` : `לבטל ל${u.name} את הרשאת העריכה?`)) return;
+    try { const res = await api(P("/admin"), { method: "POST", body: { action: "role", user: u.key, role: toEditor ? "editor" : "member" } }); alert(res.done); await boot(); }
+    catch (e) { alert(e.message); }
+    return;
+  }
   if (!r && !d) return;
   const key = (r || d).dataset[r ? "mrename" : "mremove"];
   const name = nameOf(key);
@@ -806,7 +854,8 @@ async function boot() {
   gate.classList.add("hidden");
   $("#app").classList.remove("hidden");
   wireOnce();
-  $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
+  $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("") +
+    `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>`;
   resetForm();
   renderMembers();
   setDayBtn();

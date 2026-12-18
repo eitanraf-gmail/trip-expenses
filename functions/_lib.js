@@ -5,8 +5,17 @@
 // Row kinds:
 //   expense  - payer paid amount; split equally among `parts` (comma-separated member keys; empty = everyone)
 //   transfer - payer gave amount to `to_user`; moves balances only, NOT a cost.
+//
+// Shared cash kitty: a virtual account with key KITTY (not a member, takes no share).
+//   deposit  = transfer member -> KITTY      (counts for the member like a payment)
+//   expense paid from the kitty = payer KITTY (shared equally by all members, like any expense)
+//   payout   = transfer KITTY -> member      (returning leftover cash)
+// KITTY's net = spent - deposits + payouts = minus the cash that should still be in it, so the
+// usual "who pays whom" turns leftover cash into "KITTY -> member" transfers.
 
 export const CURRENCIES = ["PLN", "EUR", "USD", "ILS"];
+export const KITTY = "kitty";
+export const KITTY_NAME = "קופה משותפת";
 
 // Payment status. Only "paid" rows move money (the group app records paid expenses only).
 export const STATUSES = ["paid"];
@@ -22,6 +31,7 @@ export function json(data, status = 200) {
 function emptyLedger(users) {
   const r = {};
   for (const u of users) r[u.key] = { paid: 0, consumed: 0, sent: 0, received: 0, net: 0 };
+  r[KITTY] = { paid: 0, consumed: 0, sent: 0, received: 0, net: 0 };
   return r;
 }
 
@@ -95,7 +105,7 @@ export function minTransfers(nets) {
 // Needs a rate only for a currency with a non-zero balance. Returns { nets (agorot), transfers: [{from,to,ils}] } or null.
 export function settleILS(bals, users, rates) {
   if (typeof rates !== "object" || rates === null) rates = { PLN: rates };
-  const keys = users.map((u) => u.key);
+  const keys = [...users.map((u) => u.key), KITTY];
   const nets = Object.fromEntries(keys.map((k) => [k, bals.ILS ? bals.ILS[k].net : 0]));
   for (const cur of ["PLN", "EUR", "USD"]) {
     if (!bals[cur] || keys.every((k) => !bals[cur][k].net)) continue;

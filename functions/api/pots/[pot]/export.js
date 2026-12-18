@@ -3,10 +3,11 @@ import { listExpenses } from "../../../_store.js";
 
 export async function onRequestGet({ request, env, data }) {
   const names = Object.fromEntries(data.users.map((u) => [u.key, u.name]));
+  names.kitty = "קופה משותפת";
   const rows = [["id", "תאריך תשלום", "שעה", "מקום", "סוג", "שילם / העביר", "קיבל/ה (בהחזר)", "מטבע", "סכום", "משתתפים", "קטגוריה", "תת-סוג", "אמצעי", "תיאור", "נרשם ב (UTC)", "נרשם ע\"י"]];
   for (const e of (await listExpenses(env, data.pot.id)).reverse()) {
     const parts = String(e.parts || "").split(",").filter(Boolean).map((k) => names[k] || k).join(", ");
-    rows.push([e.id, e.date, e.time, e.place, e.kind === "transfer" ? "החזר" : "הוצאה", names[e.payer], e.kind === "transfer" ? names[e.to_user] || "" : "", e.currency,
+    rows.push([e.id, e.date, e.time, e.place, e.kind !== "transfer" ? "הוצאה" : e.to_user === "kitty" ? "הפקדה לקופה" : e.payer === "kitty" ? "החזר מהקופה" : "העברה", names[e.payer], e.kind === "transfer" ? names[e.to_user] || "" : "", e.currency,
       (e.amount_grosz / 100).toFixed(2), e.kind === "transfer" ? "" : parts, e.category, e.sub || "", e.method === "cash" ? "מזומן" : "כרטיס", e.description, e.created_at || "", names[e.created_by] || ""]);
   }
   // ?format=json -> for Make: full snapshot to replace the Google Sheet every night
