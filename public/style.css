@@ -99,3 +99,6 @@ label.keep { display:flex; gap:8px; align-items:center; padding:6px 0; border-bo
 label.keep input { width:auto; }
 #adminCard button { margin-top:10px; width:100%; padding:10px; border-radius:10px; border:1px solid var(--line); background:#fff; }
 #adminCard button.danger { background:#b42318; color:#fff; border-color:#b42318; }
+.mem { display:flex; align-items:center; gap:6px; padding:4px 0; }
+button.mini { padding:3px 8px; font-size:13px; border-radius:8px; border:1px solid var(--line); background:#fff; width:auto; }
+button.mini.danger { color:#b42318; border-color:#b42318; }

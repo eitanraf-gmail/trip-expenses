@@ -596,13 +596,32 @@ async function renameMe() {
 document.addEventListener("click", (e) => { if (e.target.closest("#who, [data-rename]")) renameMe(); });
 
 function renderMembers() {
-  $("#members").innerHTML = USERS.map((u) => `<div>${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}</div>`).join("") +
+  const adm = (u) => INFO.isAdmin ? ` <button type="button" class="mini" data-mrename="${esc(u.key)}">שם</button>${u.key === ME.key ? "" : ` <button type="button" class="mini danger" data-mremove="${esc(u.key)}">הסרה</button>`}` : "";
+  $("#members").innerHTML = USERS.map((u) => `<div class="mem">${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : ""}${u.key === ME.key ? " (את/ה)" : ""}${adm(u)}</div>`).join("") +
     `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#inviteBtn").classList.toggle("hidden", POT.role !== "owner" || USERS.length >= 6);
   $("#exportLink").href = P("/export");
 }
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
+// Admin: fix a member's name / take a member out of the pot
+$("#members").addEventListener("click", async (ev) => {
+  const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]");
+  if (!r && !d) return;
+  const key = (r || d).dataset[r ? "mrename" : "mremove"];
+  const name = nameOf(key);
+  let body;
+  if (r) {
+    const nn = prompt(`שם חדש עבור ${name}:`, name);
+    if (!nn || nn.trim() === name) return;
+    body = { action: "rename", user: key, name: nn.trim() };
+  } else {
+    if (!confirm(`להסיר את ${name} מהקופה? מהרגע הזה ההוצאות יתחלקו בלעדיו/ה, ולא תהיה לו/לה גישה.`)) return;
+    body = { action: "remove", user: key };
+  }
+  try { const res = await api(P("/admin"), { method: "POST", body }); alert(res.done); await boot(); }
+  catch (e) { alert(e.message); }
+});
 $("#inviteBtn").addEventListener("click", () => gateInviteMembers());
 
 // ---------- gate screens ----------
