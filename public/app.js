@@ -87,9 +87,8 @@ function updateKind() {
   updateSplit();
 }
 
-// Who shares the expense: everyone / a selection / only the payer.
+// Who shares the expense: everyone (default) / a selection. No personal expenses in this pot.
 function partsNow() {
-  if (state.split === "payer") return [state.payer];
   if (state.split === "some") return USERS.map((u) => u.key).filter((k) => state.parts.includes(k));
   return USERS.map((u) => u.key);
 }
@@ -106,13 +105,11 @@ function updateSplit() {
 function splitFromExpense(e) {
   const ps = String(e.parts || "").split(",").filter(Boolean);
   if (!ps.length || USERS.every((u) => ps.includes(u.key))) return ["all", USERS.map((u) => u.key)];
-  if (ps.length === 1 && ps[0] === e.payer) return ["payer", ps];
   return ["some", ps];
 }
 function splitLabel(e) {
   const [mode, ps] = splitFromExpense(e);
   if (mode === "all") return "כולם";
-  if (mode === "payer") return "אישי";
   return ps.map(nameOf).join(", ");
 }
 
@@ -228,19 +225,43 @@ function flash(t, err) {
 // ---------- banner ----------
 // Signed net in one currency: + the group owes this person, − this person owes the group.
 const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g), cur);
+// Who pays whom to even out, per currency: largest debtor pays largest creditor (at most n−1 payments).
+function owes(b, curs) {
+  const lines = [];
+  const li = (from, to, txt) => `<li${from === ME.key || to === ME.key ? ' class="me"' : ""}>${esc(nameOf(from))} ← ${esc(nameOf(to))}: ${txt}</li>`;
+  if (b.settlement) { // closing rates set: one short list in shekels
+    for (const t of b.settlement.transfers) lines.push(li(t.from, t.to, pln(Math.round(t.ils * 100), "ILS")));
+    return lines.length ? `<div class="sub">מי משלם למי (בשקלים, לפי שער הסגירה):</div><ul class="owes">${lines.join("")}</ul>` : "";
+  }
+  for (const c of curs) {
+    const debt = USERS.map((u) => ({ k: u.key, v: -b.balances[c][u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    const cred = USERS.map((u) => ({ k: u.key, v: b.balances[c][u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
+    let i = 0, j = 0;
+    while (i < debt.length && j < cred.length) {
+      const a = Math.min(debt[i].v, cred[j].v);
+      if (a > 0) lines.push(li(debt[i].k, cred[j].k, pln(a, c)));
+      debt[i].v -= a; cred[j].v -= a;
+      if (!debt[i].v) i++;
+      if (!cred[j].v) j++;
+    }
+  }
+  return lines.length ? `<div class="sub">מי משלם למי (משלם ← מקבל):</div><ul class="owes">${lines.join("")}</ul>` : "";
+}
 function renderBanner(b) {
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => b.balances[c][u.key].net || b.balances[c][u.key].paid));
   const mine = curs.map((c) => b.balances[c][ME.key].net ? signed(b.balances[c][ME.key].net, c) : null).filter(Boolean);
   const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => {
     const n = b.balances[c][u.key].net;
-    return `<td class="${n > 0 ? "pos" : n < 0 ? "neg" : ""}">${n ? signed(n, c) : "—"}</td>`;
+    const v = (Math.abs(n) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `<td class="${n > 0 ? "pos" : n < 0 ? "neg" : ""}">${n > 0 ? "מגיע " + v : n < 0 ? "חייב " + v : "—"}</td>`;
   }).join("")}</tr>`).join("");
   $("#banner").innerHTML = `
     <div class="bal">${b.settlement
       ? (b.settlement.nets[ME.key] ? "את/ה בשקלים (לפי שער הסגירה): " + signed(b.settlement.nets[ME.key], "ILS") : "את/ה מאוזן/ת (בשקלים, לפי שער הסגירה)")
       : mine.length ? "את/ה: " + mine.join(" · ") : "את/ה מאוזן/ת"}</div>
     ${curs.length ? `<table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}</table>
-    <div class="sub">+ מגיע לו/ה מהקבוצה · − חייב/ת לקבוצה · סה"כ הוצאות: ${curs.map((c) => pln(b.totals[c] || 0, c)).join(" · ")}</div>` : '<div class="sub">אין עדיין הוצאות.</div>'}
+    ${owes(b, curs)}
+    <div class="sub">סה"כ הוצאות: ${curs.map((c) => pln(b.totals[c] || 0, c)).join(" · ")}</div>` : '<div class="sub">אין עדיין הוצאות.</div>'}
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
 

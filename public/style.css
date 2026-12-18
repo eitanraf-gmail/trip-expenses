@@ -85,3 +85,6 @@ table.nets td, table.nets th { padding:3px 4px; text-align:start; }
 table.nets tr.me td { font-weight:700; }
 .pos { color:#1b7a3a; }
 .neg { color:#b3261e; }
+
+ul.owes { margin: 4px 0 8px; padding-inline-start: 18px; font-size: 0.95em; }
+ul.owes li.me { font-weight: 600; }
