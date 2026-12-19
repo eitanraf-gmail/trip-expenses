@@ -47,7 +47,14 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const KITTY = "kitty", NOBODY = "none";
+const KITTY = "kitty", NOBODY = "none", EACH = "each"; // EACH (form only): every participant paid their own share
+// equal shares of `total` among keys (the first ones get the leftover grosz)
+function equalSplit(total, keys) {
+  const base = Math.floor(total / keys.length);
+  let rest = total - base * keys.length;
+  return keys.map((k) => { const v = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--; return { u: k, g: v }; });
+}
+const partKeys = () => (state.parts.length ? state.parts : USERS.map((u) => u.key));
 // Who paid an expense: [{u, g, m}] — several payers / partly unassigned (pays JSON) or the single payer
 function paysOf(e) {
   if (e.pays) { try { const a = JSON.parse(e.pays); if (Array.isArray(a)) return a.filter((p) => p && p.u && p.g > 0); } catch {} }
@@ -71,6 +78,7 @@ const whoName = (k) => (k === KITTY ? "💰 קופה" : nameOf(k));
 function whoPaid(e) {
   const ps = paysOf(e);
   if (!ps.length) return "לא משויך";
+  if (isEach(e)) return `כל אחד את חלקו (${ps.length})`;
   return ps.length === 1 && !leftOf(e) ? whoName(ps[0].u) : `${ps.length} משלמים`;
 }
 // full: "איתן 121.00 zł כרטיס · אורלי 300.00 zł מזומן · לא משויך 344.00 zł" + "על: ..." when not everyone
@@ -121,7 +129,10 @@ function updateKind() {
   if ((tr || dep) && multiOn) closeMulti();
   // "from the kitty" is a payer only for an expense
   $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
-  if ((tr || dep) && state.payer === KITTY) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
+  $("#payer").querySelector(`[data-payer="${EACH}"]`)?.classList.toggle("hidden", tr || dep);
+  if ((tr || dep) && (state.payer === KITTY || state.payer === EACH)) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
+  if (state.payer === EACH && multiOn) closeMulti();
+  renderParts();
   $("#payerLegend").textContent = tr ? "מי העביר/ה" : dep ? "מי הפקיד/ה לקופה" : "מי שילם";
   if (tr && (!state.to || state.to === state.payer)) state.to = (USERS.find((u) => u.key !== state.payer) || {}).key || null;
   $("#toUser").innerHTML = USERS.filter((u) => u.key !== state.payer).map((u) => `<button type="button" data-to="${esc(u.key)}" class="${u.key === state.to ? "on" : ""}">${esc(u.name)}</button>`).join("");
@@ -129,12 +140,25 @@ function updateKind() {
   kittyWarn();
 }
 
+function eachNote() {
+  if (state.payer !== EACH) return "";
+  const total = g($("#form").amount.value), n = partKeys().length;
+  return total ? ` · כל אחד שילם ${pln(Math.floor(total / n), state.currency)} ${state.method === "cash" ? "במזומן" : "בכרטיס"}` : " · כל אחד שילם את חלקו";
+}
+// every participant paid exactly their equal share, same method, nothing unassigned
+function isEach(e) {
+  const ps = paysOf(e);
+  if (ps.length < 2 || leftOf(e)) return false;
+  const all = USERS.map((u) => u.key), sel = String(e.parts || "").split(",").filter((k) => all.includes(k)), part = sel.length ? sel : all;
+  const exp = equalSplit(e.amount_grosz, part);
+  return ps.length === part.length && new Set(ps.map((p) => p.m)).size === 1 && exp.every((x) => ps.some((p) => p.u === x.u && Math.abs(p.g - x.g) <= 1));
+}
 // Who the expense is on: [] = everyone; otherwise the chosen members
 function renderParts() {
   const all = !state.parts.length;
   $("#parts").innerHTML = `<button type="button" data-part="*" class="${all ? "on" : ""}">כולם</button>` +
     USERS.map((u) => `<button type="button" data-part="${esc(u.key)}" class="${!all && state.parts.includes(u.key) ? "on" : ""}">${esc(u.name)}</button>`).join("");
-  $("#partsNote").textContent = all ? `מתחלקת שווה בין כל ${USERS.length} החברים` : `מתחלקת שווה בין ${state.parts.length}: ${state.parts.map(nameOf).join(", ")}`;
+  $("#partsNote").textContent = (all ? `מתחלקת שווה בין כל ${USERS.length} החברים` : `מתחלקת שווה בין ${state.parts.length}: ${state.parts.map(nameOf).join(", ")}`) + eachNote();
 }
 $("#parts").addEventListener("click", (e) => {
   const b = e.target.closest("[data-part]");
@@ -147,28 +171,6 @@ $("#parts").addEventListener("click", (e) => {
     if (state.parts.length === USERS.length) state.parts = [];
   }
   renderParts();
-});
-
-// One tap: every participant paid their own equal share in cash (the payers panel is filled accordingly)
-$("#eachPaid").addEventListener("click", () => {
-  const total = g($("#form").amount.value);
-  if (!total) return flash("קודם הזן סכום", true);
-  const part = state.parts.length ? state.parts : USERS.map((u) => u.key);
-  if (!multiOn) openMulti();
-  const rows = [...$("#multiRows").querySelectorAll(".mrow")];
-  rows.forEach((r) => { r.querySelector("input").value = ""; r.classList.remove("sel"); });
-  const base = Math.floor(total / part.length);
-  let rest = total - base * part.length;
-  for (const k of part) {
-    const r = rows.find((x) => x.dataset.k === k);
-    if (!r) continue;
-    const v = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--;
-    r.querySelector("input").value = (v / 100).toFixed(2);
-    setMRow(r, "cash");
-  }
-  multiSum();
-  flash(`${part.length} משתתפים × ${pln(base, state.currency)} במזומן — בדוק ושמור`);
-  $("#multi").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 
 // No split on entry: an expense only records who paid. Balancing (tab "איזון") divides the total equally.
@@ -248,7 +250,8 @@ function editExpense(e) {
   state.parts = String(e.parts || "").split(",").filter((k) => USERS.some((u) => u.key === k));
   renderParts();
   closeMulti();
-  if (e.kind === "expense" && (paysOf(e).length > 1 || leftOf(e) > 0)) openMulti(null, e);
+  if (e.kind === "expense" && isEach(e)) { state.payer = EACH; setSeg($("#payer"), "payer", EACH); renderParts(); }
+  else if (e.kind === "expense" && (paysOf(e).length > 1 || leftOf(e) > 0)) openMulti(null, e);
   showTab("add");
 }
 
@@ -373,6 +376,9 @@ function kittyWarn() {
   el.innerHTML = fromKitty ? (after < 0 ? `⚠️ בקופה ${pln(cash, state.currency)} — חריגה של <b>${pln(-after, state.currency)}</b>. אחרי השמירה: "איזון הקופה" בלשונית איזון.` : `בקופה ${pln(cash, state.currency)} · יישאר ${pln(after, state.currency)}`) : "";
 }
 $("#form").amount.addEventListener("input", kittyWarn);
+$("#form").amount.addEventListener("input", () => state.payer === EACH && renderParts());
+$("#payer").addEventListener("click", () => setTimeout(() => { if (state.payer === EACH) { if (multiOn) closeMulti(); if (state.method !== "cash") { state.method = "cash"; setSeg($("#method"), "method", "cash"); } } renderParts(); }));
+$("#method").addEventListener("click", () => setTimeout(renderParts));
 $("#payer").addEventListener("click", () => setTimeout(kittyWarn));
 
 $("#form").addEventListener("submit", async (ev) => {
@@ -394,6 +400,11 @@ $("#form").addEventListener("submit", async (ev) => {
     time: f.time.value,
     parts: state.kind === "expense" ? state.parts : [],
   };
+  if (state.kind === "expense" && !multiOn && state.payer === EACH) {
+    const total = g(f.amount.value);
+    if (!total) return flash("חסר סכום", true);
+    body.pays = equalSplit(total, partKeys()).map((p) => ({ u: p.u, amount: (p.g / 100).toFixed(2), method: state.method }));
+  }
   const btn = $("#submitBtn");
   if (multiOn && state.kind === "expense") {
     const parts = multiParts(), total = g(f.amount.value), done = parts.reduce((s2, p) => s2 + p.grosz, 0);
@@ -1263,7 +1274,8 @@ async function boot() {
   $("#app").classList.remove("hidden");
   wireOnce();
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("") +
-    `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>`;
+    `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>` +
+    `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>`;
   resetForm();
   renderMembers();
   setDayBtn();
