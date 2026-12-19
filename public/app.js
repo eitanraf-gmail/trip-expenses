@@ -149,6 +149,28 @@ $("#parts").addEventListener("click", (e) => {
   renderParts();
 });
 
+// One tap: every participant paid their own equal share in cash (the payers panel is filled accordingly)
+$("#eachPaid").addEventListener("click", () => {
+  const total = g($("#form").amount.value);
+  if (!total) return flash("קודם הזן סכום", true);
+  const part = state.parts.length ? state.parts : USERS.map((u) => u.key);
+  if (!multiOn) openMulti();
+  const rows = [...$("#multiRows").querySelectorAll(".mrow")];
+  rows.forEach((r) => { r.querySelector("input").value = ""; r.classList.remove("sel"); });
+  const base = Math.floor(total / part.length);
+  let rest = total - base * part.length;
+  for (const k of part) {
+    const r = rows.find((x) => x.dataset.k === k);
+    if (!r) continue;
+    const v = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--;
+    r.querySelector("input").value = (v / 100).toFixed(2);
+    setMRow(r, "cash");
+  }
+  multiSum();
+  flash(`${part.length} משתתפים × ${pln(base, state.currency)} במזומן — בדוק ושמור`);
+  $("#multi").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
 // No split on entry: an expense only records who paid. Balancing (tab "איזון") divides the total equally.
 function updateSplit() {
   $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההעברה" : state.kind === "deposit" ? "סכום ההפקדה" : "סכום") + " (" + SYM[state.currency] + ")";
