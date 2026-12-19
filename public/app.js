@@ -424,6 +424,40 @@ function flash(t, err) {
 // ---------- banner ----------
 // Signed net in one currency: + the group owes this person, − this person owes the group.
 const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g), cur);
+// Today's kitty deposits per member: green = deposited (amount), red = not yet / less than the others.
+// "Expected" = the largest deposit made today by anyone. Tap a red name to record their deposit.
+function depositsToday() {
+  if (!kittyUsed()) return "";
+  const d = now().date, out = [];
+  for (const c of ["PLN", "EUR", "USD", "ILS"]) {
+    const deps = EXPENSES.filter((e) => e.kind === "transfer" && e.to_user === KITTY && e.currency === c && e.date === d);
+    if (!deps.length && c !== "PLN") continue;
+    const by = Object.fromEntries(USERS.map((u) => [u.key, 0]));
+    for (const e of deps) if (e.payer in by) by[e.payer] += e.amount_grosz;
+    const expect = Math.max(0, ...Object.values(by));
+    const chips = USERS.map((u) => {
+      const v = by[u.key], ok = v > 0 && v >= expect;
+      return `<button type="button" class="dchip ${ok ? "ok" : "miss"}" data-dep="${esc(u.key)}" data-cur="${c}" data-amt="${((expect - v) / 100).toFixed(2)}">${ok ? "✓" : "✗"} ${esc(u.name)}${v ? " " + pln(v, c) : ""}${!ok && expect ? ` · חסר ${pln(expect - v, c)}` : ""}</button>`;
+    }).join("");
+    out.push(`<div class="sub">💰 הפקדות היום${expect ? ` (${pln(expect, c)} לאחד)` : " — עוד אף אחד לא הפקיד"}:</div><div class="dchips">${chips}</div>`);
+  }
+  return out.join("");
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest(".dchip.miss");
+  if (!b) return;
+  // open the form as a deposit of that member, with what is missing
+  resetForm();
+  state.kind = "deposit"; setSeg($("#kind"), "kind", "deposit");
+  state.currency = b.dataset.cur; setSeg($("#currency"), "currency", state.currency);
+  state.payer = b.dataset.dep; setSeg($("#payer"), "payer", state.payer);
+  state.method = "cash"; setSeg($("#method"), "method", "cash");
+  if (Number(b.dataset.amt) > 0) $("#form").amount.value = b.dataset.amt;
+  updateKind();
+  showTab("add");
+  $("#form").amount.focus();
+});
+
 // Instead of "who pays next": a quiet line with today's spending (per currency)
 function todayLine() {
   const d = now().date, by = {};
@@ -448,7 +482,8 @@ function renderBanner(b) {
       ? `<div class="next">⚠️ חריגה בקופה המשותפת: <b>${pln(-k, c)}</b> — צריך להשלים (לשונית "איזון" ← "איזון הקופה")</div>`
       : `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(k, c)}</b></div>`; }).join("")}
     ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} בהוצאות עוד לא שויכו למשלם (עריכה ← "שילמו כמה אנשים")</div>`).join("")}
-    ${todayLine()}`;
+    ${todayLine()}
+    ${depositsToday()}`;
 }
 
 // ---------- list ----------
@@ -767,7 +802,7 @@ async function renderClose() {
       <table class="nets"><tr><th></th><th>שילם</th><th>חלק</th><th>יתרה</th></tr>${rows}</table>
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
-  $("#balanceByCur").innerHTML = kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
+  $("#balanceByCur").innerHTML = depositsToday() + kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
   // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
     ${used("PLN") || b.rate ? `<label><span>שער מוסכם: ₪ לזלוטי אחד</span><input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>` : ""}

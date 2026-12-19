@@ -127,3 +127,7 @@ details.cat[open] .cnt { transform:rotate(90deg); display:inline-block; }
 .kday { display:flex; gap:6px; margin:8px 0; } .kday input { max-width:130px; } .kday button { flex:1; padding:8px; border-radius:10px; border:1px solid var(--line); background:#fff; }
 .bal.neg { color:#b42318; }
 .rsrc { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; justify-content:center; } .rsrc label { padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; font-size:14px; cursor:pointer; }
+.dchips { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px; }
+.dchip { padding:5px 10px; border-radius:14px; font-size:13px; border:1px solid; width:auto; background:#fff; }
+.dchip.ok { background:#e7f6ec; border-color:#2e7d32; color:#1b5e20; font-weight:600; }
+.dchip.miss { background:#fdecea; border-color:#b42318; color:#b42318; }
