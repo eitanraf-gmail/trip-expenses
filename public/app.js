@@ -621,12 +621,19 @@ function renderBanner(b) {
   const paid = (c, k) => b.balances[c][k].paid + dep(c, k);
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => paid(c, u.key)));
   const amt = (v) => v ? (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
-  const rows = USERS.map((u) => `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${curs.join(",")}"><td>${esc(u.name)} <span class="hint-i">›</span></td>${curs.map((c) => `<td>${amt(paid(c, u.key))}</td>`).join("")}</tr>`).join("");
+  // out of pocket for the group: to the kitty + paid directly (card or own cash). Money paid from the kitty is not anyone's again.
+  const one = curs.length === 1;
+  const sumOf = (c, f) => USERS.reduce((s2, u) => s2 + f(c, u.key), 0);
+  const direct = (c, k) => b.balances[c][k].paid;
+  const cells = (c, k) => one ? `<td>${amt(dep(c, k))}</td><td>${amt(direct(c, k))}</td><td><b>${amt(paid(c, k))}</b></td>` : `<td>${amt(paid(c, k))}</td>`;
+  const rows = USERS.map((u) => `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${curs.join(",")}"><td>${esc(u.name)} <span class="hint-i">›</span></td>${curs.map((c) => cells(c, u.key)).join("")}</tr>`).join("");
+  const head = one ? `<th>לקופה</th><th>שילם ישירות</th><th>סה"כ מכיסו</th>` : curs.map((c) => `<th>${SYM[c]}</th>`).join("");
+  const totRow = curs.map((c) => one ? `<td>${amt(sumOf(c, dep))}</td><td>${amt(sumOf(c, direct))}</td><td><b>${amt(sumOf(c, paid))}</b></td>` : `<td>${amt(sumOf(c, paid))}</td>`).join("");
   const mine = curs.map((c) => paid(c, ME.key) ? pln(paid(c, ME.key), c) : null).filter(Boolean);
   $("#banner").innerHTML = `
-    <div class="bal">${mine.length ? "שילמת עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
-    ${curs.length ? `<div class="sub">כמה כל אחד שילם (כולל הפקדות לקופה) — לחיצה על שם מציגה את הפירוט:</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
-      <tr class="tot"><td>סה"כ הוצאות</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
+    <div class="bal">${mine.length ? "הוצאת מכיסך עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
+    ${curs.length ? `<div class="sub">כמה כל אחד הוציא מכיסו לטובת הכלל: מזומן/כרטיס לקופה + תשלום ישיר על הוצאה של הקבוצה. תשלום מהקופה לא נספר שוב. לחיצה על שם = פירוט.</div><table class="nets"><tr><th></th>${head}</tr>${rows}
+      <tr class="tot"><td>סה"כ</td>${totRow}</tr></table>
     <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
     ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
       ? `<div class="next">⚠️ חריגה בקופה המשותפת: <b>${pln(-k, c)}</b> — צריך להשלים (לשונית "איזון" ← "איזון הקופה")</div>`
