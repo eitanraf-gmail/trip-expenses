@@ -1135,21 +1135,19 @@ async function onReceipt(file) {
   if (isPdf) $("#pdfName").textContent = "📄 " + file.name;
   else $("#receiptPreview img").src = URL.createObjectURL(blob);
   const st = $("#scanStatus");
-  st.textContent = "מעלה וקורא את הקבלה…";
+  st.textContent = "מעלה…";
   try {
     const headers = { "content-type": blob.type || "image/jpeg" };
     if (DEV_AS) headers["x-dev-as"] = DEV_AS;
-    const res = await fetch(P("/receipts"), { method: "POST", headers, body: blob });
+    const res = await fetch(P("/receipts") + "?scan=0", { method: "POST", headers, body: blob }); // documentation only: nothing is read into the form
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
     // Let the user open what was stored, before saving the record
     $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
     $("#pdfName").classList.remove("hidden");
-    if (r.scan) {
-      fillFromScan(r.scan);
-      st.textContent = "מולא מהקבלה ✓ — בדקו את הסכום ושמרו";
-    } else st.textContent = "הקבלה נשמרה. לא הצלחתי לקרוא אותה — מלאו ידנית" + (r.error ? ` (פרט טכני: ${String(r.error).slice(0, 160)}${r.raw ? " | " + String(r.raw).slice(0, 120) : ""})` : "");
+    st.textContent = "הקבלה צורפה ✓";
+    moreSum();
   } catch (e) {
     st.textContent = "שגיאה בהעלאה: " + e.message;
   }
@@ -1433,6 +1431,6 @@ function moreSum() {
   if (!el) return;
   const d = f.date.value === now().date ? "היום" : fmtD(f.date.value);
   const ps = state.kind === "expense" ? (state.parts?.length ? `${state.parts.length} משתתפים` : "כולם") : "";
-  el.textContent = [d, ps, f.description.value && "תיאור"].filter(Boolean).join(" · ");
+  el.textContent = [d, ps, f.receipt_key.value && "🧾 קבלה", f.description.value && "תיאור"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));

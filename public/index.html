@@ -43,15 +43,6 @@
       <form id="form" autocomplete="off">
         <input type="hidden" name="id">
         <input type="hidden" name="receipt_key">
-        <div class="receipt-btn" id="receiptBtn">
-          <span id="receiptLabel">🧾 קבלה (ממלא לבד)</span>
-          <div class="rsrc">
-            <label><input type="file" id="receiptCam" accept="image/*" capture="environment" hidden>📷 צילום</label>
-            <label><input type="file" id="receiptGal" accept="image/*" hidden>🖼️ גלריה</label>
-            <label><input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>📄 קובץ</label>
-          </div>
-        </div>
-        <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
           <button type="button" data-kind="expense" class="on">הוצאה</button>
           <button type="button" data-kind="deposit">הפקדה לקופה</button>
@@ -106,6 +97,15 @@
 
         <details id="more" class="more">
           <summary>עוד פרטים: <span id="moreSum"></span></summary>
+        <div class="receipt-btn" id="receiptBtn">
+          <span id="receiptLabel">🧾 קבלה (לתיעוד)</span>
+          <div class="rsrc">
+            <label><input type="file" id="receiptCam" accept="image/*" capture="environment" hidden>📷 צילום</label>
+            <label><input type="file" id="receiptGal" accept="image/*" hidden>🖼️ גלריה</label>
+            <label><input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>📄 קובץ</label>
+          </div>
+        </div>
+        <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <fieldset>
           <legend>תאריך</legend>
           <div class="row">
