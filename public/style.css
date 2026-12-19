@@ -112,3 +112,4 @@ button.linkish { background:none; border:none; color:var(--on); text-decoration:
 .mrow .box { width:18px; height:18px; border:2px solid var(--line); border-radius:4px; flex:none; }
 .mrow.sel .box { background:var(--on); border-color:var(--on); }
 .mrow.sel .box::after { content:"✓"; color:#fff; font-size:13px; display:block; text-align:center; line-height:14px; }
+.mtools button.primary-lite { background:var(--on); color:#fff; border-color:var(--on); }

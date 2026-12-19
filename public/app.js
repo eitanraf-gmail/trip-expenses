@@ -189,20 +189,42 @@ function dupExpense(e) {
 // When editing, the original record becomes the part of its own payer (or the first part).
 let multiOn = false;
 const multiKeys = () => [...USERS.map((u) => u.key), KITTY];
-function openMulti() {
+// Records saved together from one split bill (same day, place, currency, description with "חלק מחשבון")
+const BILL_TAG = /\s*·?\s*חלק מחשבון [^·]*$/;
+function billParts(e) {
+  if (e.kind !== "expense" || !String(e.description || "").includes("חלק מחשבון")) return [e];
+  return EXPENSES.filter((x) => x.kind === "expense" && x.date === e.date && x.currency === e.currency && x.place === e.place && x.description === e.description);
+}
+let multiExisting = null; // payer -> record id, when re-splitting a bill that was already saved
+function openMulti(sibs) {
   multiOn = true;
+  multiExisting = null;
   $("#multi").classList.remove("hidden");
   $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
   $("#multiBtn").textContent = "ביטול פיצול (משלם אחד)";
   $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><button type="button" class="mname"><span class="box"></span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</button>
     <input inputmode="decimal" placeholder="0">
     <div class="seg small"><button type="button" data-m="card" class="on">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
-  const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
-  if (row) { row.querySelector("input").value = $("#form").amount.value; setMRow(row, state.method); }
+  if (sibs && sibs.length > 1) {
+    // the whole bill: total in the amount field, each existing part in its row
+    multiExisting = {};
+    $("#form").amount.value = (sibs.reduce((s, x) => s + x.amount_grosz, 0) / 100).toFixed(2);
+    for (const x of sibs) {
+      const r = $("#multiRows").querySelector(`[data-k="${x.payer}"]`);
+      if (!r || multiExisting[x.payer]) continue;
+      multiExisting[x.payer] = x.id;
+      r.querySelector("input").value = (x.amount_grosz / 100).toFixed(2);
+      setMRow(r, x.method === "cash" ? "cash" : "card");
+    }
+  } else {
+    const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
+    if (row) { row.querySelector("input").value = $("#form").amount.value; setMRow(row, state.method); }
+  }
   multiSum();
 }
 function closeMulti() {
   multiOn = false;
+  multiExisting = null;
   $("#multi").classList.add("hidden");
   $("#methodWrap").classList.toggle("hidden", state.kind === "transfer");
   $("#multiBtn").textContent = "שילמו כמה אנשים? פיצול החשבון";
@@ -234,6 +256,7 @@ $("#multiTools").addEventListener("click", (e) => {
   if (!t) return;
   const rows = [...$("#multiRows").querySelectorAll(".mrow")];
   const sel = rows.filter((r) => r.classList.contains("sel"));
+  if (t === "allcash") { rows.forEach((r) => { if (r.dataset.k !== ME.key) setMRow(r, "cash"); }); return multiSum(); }
   if (t === "others") {
     // everyone except rows that already have an amount and the kitty
     rows.forEach((r) => r.classList.toggle("sel", r.dataset.k !== KITTY && !g(r.querySelector("input").value)));
@@ -275,17 +298,22 @@ $("#form").addEventListener("submit", async (ev) => {
     const parts = multiParts(), total = g(f.amount.value);
     if (parts.reduce((s, p) => s + p.grosz, 0) !== total || !total) return flash("סכום החלקים חייב להיות שווה לסכום החשבון", true);
     const tag = `חלק מחשבון ${pln(total, state.currency)}`;
-    const desc = body.description.includes("חלק מחשבון") ? body.description : (body.description ? body.description + " · " : "") + tag;
+    const base = body.description.replace(BILL_TAG, "").trim();
+    const desc = (base ? base + " · " : "") + tag;
+    const existing = multiExisting;
     const first = parts.find((p) => p.payer === state.payer) || parts[0];
     btn.disabled = true;
     let saved = 0;
     try {
       for (const p of [first, ...parts.filter((x) => x !== first)]) {
-        const b2 = { ...body, payer: p.payer, method: p.method, amount: (p.grosz / 100).toFixed(2), description: parts.length > 1 ? desc : body.description };
-        if (p === first && f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body: b2 });
+        const b2 = { ...body, payer: p.payer, method: p.method, amount: (p.grosz / 100).toFixed(2), description: parts.length > 1 ? desc : base };
+        const id = existing ? existing[p.payer] : p === first ? f.id.value : null;
+        if (id) await api(P("/expenses/" + id), { method: "PUT", body: b2 });
         else await api(P("/expenses"), { method: "POST", body: b2 });
         saved++;
       }
+      // re-split of a saved bill: a payer whose part is now 0 — that record is deleted (documented in the log)
+      if (existing) for (const [k, id] of Object.entries(existing)) if (!parts.some((p) => p.payer === k)) await api(P("/expenses/" + id), { method: "DELETE" });
       flash(`נשמרו ${saved} רשומות ✓`);
       resetForm();
     } catch (e) {
@@ -372,7 +400,11 @@ $("#items").addEventListener("click", async (ev) => {
   const e = EXPENSES.find((x) => x.id === id);
   if (b.dataset.act === "edit") editExpense(e);
   if (b.dataset.act === "dup") dupExpense(e);
-  if (b.dataset.act === "split") { editExpense(e); openMulti(); }
+  if (b.dataset.act === "split") {
+    const sibs = billParts(e);
+    editExpense(e);
+    openMulti(sibs.length > 1 && sibs.every(canEdit) ? sibs : null);
+  }
   if (b.dataset.act === "del" && confirm(`למחוק ${pln(e.amount_grosz, e.currency)} (${e.category})?`)) {
     await api(P("/expenses/" + id), { method: "DELETE" });
     await refresh();
