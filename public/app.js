@@ -550,20 +550,20 @@ function memberBreakdown(k, curs, withShare) {
     for (const e of rows) {
       const where = `${esc(fmtD(e.date))} · ${e.kind === "transfer" ? "" : esc(e.category)}${e.place ? " · " + esc(e.place) : ""}`;
       if (e.kind === "transfer") {
-        if (e.payer === k && e.to_user === KITTY) { dep += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · הפקדה לקופה · <b>${pln(e.amount_grosz, c)}</b> ${e.method === "cash" ? "מזומן" : "כרטיס"}</li>`); }
-        else if (e.payer === k) { sent += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · העביר/ה ל${esc(nameOf(e.to_user))} · <b>${pln(e.amount_grosz, c)}</b></li>`); }
-        else if (e.to_user === k) { recv += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · קיבל/ה מ${esc(whoName(e.payer))} · <b>−${pln(e.amount_grosz, c)}</b></li>`); }
+        if (e.payer === k && e.to_user === KITTY) { dep += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · הפקדה לקופה · <b>${pln(e.amount_grosz, c)}</b> ${e.method === "cash" ? "מזומן" : "כרטיס"}${recBtns(e)}</li>`); }
+        else if (e.payer === k) { sent += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · העביר/ה ל${esc(nameOf(e.to_user))} · <b>${pln(e.amount_grosz, c)}</b>${recBtns(e)}</li>`); }
+        else if (e.to_user === k) { recv += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · קיבל/ה מ${esc(whoName(e.payer))} · <b>−${pln(e.amount_grosz, c)}</b>${recBtns(e)}</li>`); }
         continue;
       }
       const ps = paysOf(e), got = ps.reduce((s2, p) => s2 + p.g, 0);
       for (const p of ps) if (p.u === k) {
         paid += p.g;
-        L.push(`<li>${where} · שילם/ה <b>${pln(p.g, c)}</b> ${p.m === "cash" ? "מזומן" : "כרטיס"}${ps.length > 1 || leftOf(e) ? ` (מתוך ${pln(e.amount_grosz, c)})` : ""}${dupOf(e) ? ' <b class="neg">⚠️ כפול — כבר בחשבון</b>' : ""}</li>`);
+        L.push(`<li>${where} · שילם/ה <b>${pln(p.g, c)}</b> ${p.m === "cash" ? "מזומן" : "כרטיס"}${ps.length > 1 || leftOf(e) ? ` (מתוך ${pln(e.amount_grosz, c)})` : ""}${dupOf(e) ? ' <b class="neg">⚠️ כפול — כבר בחשבון</b>' : ""}${recBtns(e)}</li>`);
       }
       if (withShare && got) {
         const all = USERS.map((u) => u.key), sel = String(e.parts || "").split(",").filter((x) => all.includes(x)), part = sel.length ? sel : all;
         const i = part.indexOf(k);
-        if (i >= 0) { const base = Math.floor(got / part.length), v = base + (i < got - base * part.length ? 1 : 0); share += v; L.push(`<li class="sh">${where} · חלקו/ה <b>${pln(v, c)}</b> (${pln(got, c)} ÷ ${part.length})</li>`); }
+        if (i >= 0) { const base = Math.floor(got / part.length), v = base + (i < got - base * part.length ? 1 : 0); share += v; L.push(`<li class="sh">${where} · חלקו/ה <b>${pln(v, c)}</b> (${pln(got, c)} ÷ ${part.length})${recBtns(e)}</li>`); }
       }
     }
     if (!L.length) continue;
@@ -572,6 +572,30 @@ function memberBreakdown(k, curs, withShare) {
   }
   return out.join("") || '<div class="sub">אין רשומות.</div>';
 }
+// actions on a record from any summary line (member breakdown, categories): go to it in the list, edit, delete
+const recBtns = (e) => `<span class="rbtns" data-rid="${e.id}"><button type="button" data-ract="go">לרשומה ›</button>${canEdit(e) ? '<button type="button" data-ract="edit">עריכה</button><button type="button" data-ract="del">מחיקה</button>' : ""}</span>`;
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-ract]");
+  if (!b) return;
+  ev.stopPropagation();
+  const e = EXPENSES.find((x) => x.id === Number(b.closest("[data-rid]").dataset.rid));
+  if (!e) return;
+  if (b.dataset.ract === "edit") return editExpense(e);
+  if (b.dataset.ract === "go") {
+    showTab("list");
+    const it = $("#items").querySelector(`.item[data-id="${e.id}"]`);
+    if (it) { it.scrollIntoView({ block: "center", behavior: "smooth" }); it.classList.add("flashrow"); setTimeout(() => it.classList.remove("flashrow"), 2500); }
+    return;
+  }
+  if (b.dataset.ract === "del" && confirm(`למחוק ${pln(e.amount_grosz, e.currency)} · ${e.kind === "transfer" ? "העברה" : e.category}${e.place ? " · " + e.place : ""} (${fmtD(e.date)})?`)) {
+    await api(P("/expenses/" + e.id), { method: "DELETE" });
+    flash("נמחק ✓ (אפשר לשחזר בלשונית בקרה)");
+    const open = [...document.querySelectorAll("tr.open[data-mem]")].map((t) => t.closest("table")?.id + "|" + t.dataset.mem);
+    await refresh();
+    // keep the member's breakdown open, now without the deleted line
+    for (const o of open) { const [tid, k] = o.split("|"); const t = document.querySelector(`${tid ? "#" + tid + " " : ""}tr[data-mem="${k}"]`); if (t && !t.classList.contains("open")) t.click(); }
+  }
+});
 function toggleBreakdown(tr, withShare, curs) {
   const next = tr.nextElementSibling;
   if (next?.classList.contains("mdet")) { next.remove(); tr.classList.remove("open"); return; }
@@ -874,7 +898,7 @@ async function renderCost() {
     <span>${esc(whoPaid(e))}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
     ${payDetail(e) ? `<div class="sub">${payDetail(e)}</div>` : ""}
     ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
-    ${canEdit(e) ? '<div class="cbtns"><button type="button" data-cact="split">פיצול</button><button type="button" data-cact="edit">עריכה</button></div>' : ""}</div>`;
+    <div class="cbtns">${canEdit(e) ? '<button type="button" data-cact="split">פיצול</button>' : ""}${recBtns(e)}</div></div>`;
   $("#cost").innerHTML = curs.length ? curs.map((cur) => {
     const c = by[cur];
     return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
@@ -890,6 +914,7 @@ async function renderCost() {
 $("#cost").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-cact]");
   if (!b) return;
+  ev.stopPropagation();
   const e = EXPENSES.find((x) => x.id === Number(b.closest(".crow").dataset.id));
   if (!e) return;
   if (b.dataset.cact === "edit") return editExpense(e);

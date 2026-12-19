@@ -137,3 +137,7 @@ tr.mdet td { background:#f7f9fb; font-size:13px; text-align:right; }
 .mrow.auto input { background:#eef7ee; color:#1b5e20; } .mrow .mname { padding:6px 0; font-size:15px; }
 #multiBtn { display:none; } /* replaced by the "כמה שילמו" payer chip */
 .mrow[data-m=""] { display:none; }
+.rbtns { display:inline-flex; gap:6px; margin-inline-start:6px; flex-wrap:wrap; vertical-align:middle; }
+.rbtns button { padding:2px 8px; font-size:12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--accent); width:auto; }
+.rbtns button[data-ract="del"] { color:#b3261e; }
+.item.flashrow { outline:3px solid #f2b705; transition:outline .3s; }
