@@ -77,9 +77,9 @@
         <fieldset>
           <legend id="payerLegend">מי שילם</legend>
           <div class="seg" id="payer"></div>
-          <button type="button" class="expense-only linkish" id="multiBtn">שילמו כמה אנשים? פיצול החשבון</button>
+          <button type="button" class="expense-only linkish" id="multiBtn">שילמו כמה אנשים / עוד לא ידוע מי שילם</button>
           <div id="multi" class="hidden">
-            <p class="hint">כמה שילם כל אחד ואיך. נשמרת רשומה נפרדת לכל משלם, עם אותם פרטים וקבלה.</p>
+            <p class="hint">כמה שילם כל אחד ואיך. ההוצאה נשמרת כרשומה אחת. מה שלא שויך נשאר "לא משויך" ואפשר להשלים אחר כך בעריכה.</p>
             <p class="hint">אפשר לסמן כמה משתתפים בבת אחת (לחיצה על השם), ואז לחלק להם את היתרה ולקבוע מזומן/כרטיס לכולם יחד.</p>
             <div class="mtools" id="multiTools">
               <button type="button" data-t="allcash" class="primary-lite">כל השאר מזומן (חוץ ממני)</button>
@@ -92,6 +92,12 @@
             <div id="multiRows"></div>
             <div id="multiSum" class="sub"></div>
           </div>
+        </fieldset>
+
+        <fieldset class="expense-only">
+          <legend>על מי ההוצאה (מי השתתף)</legend>
+          <div class="seg" id="parts"></div>
+          <div class="sub" id="partsNote"></div>
         </fieldset>
 
         <fieldset class="transfer-only hidden">

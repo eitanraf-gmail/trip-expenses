@@ -35,17 +35,35 @@ function emptyLedger(users) {
   return r;
 }
 
-// Group pot: no per-entry split. Every expense is shared equally by ALL current members
-// (balancing = total paid divided equally). The stored `parts` column is ignored.
+// Who an expense is ON (shares its cost): `parts` = comma list of member keys; empty = all current members.
+// Keys of people no longer in the pot are dropped; if none is left, everyone shares it.
 export function participants(e, users) {
-  return users.map((u) => u.key);
+  const all = users.map((u) => u.key);
+  const sel = String(e.parts || "").split(",").filter((k) => all.includes(k));
+  return sel.length ? sel : all;
 }
+
+// Who PAID an expense: [{u, g, m}] (member key or KITTY, minor units, cash|card).
+// `pays` (JSON) holds several payers and/or a partly unassigned bill; otherwise the single payer.
+// payer "none" with no pays = the whole bill is not assigned yet.
+export const NOBODY = "none";
+export function payments(e) {
+  if (e.pays) {
+    try {
+      const a = JSON.parse(e.pays);
+      if (Array.isArray(a)) return a.filter((p) => p && p.u && Number(p.g) > 0).map((p) => ({ u: String(p.u), g: Math.round(Number(p.g)), m: p.m === "cash" ? "cash" : "card" }));
+    } catch {}
+  }
+  if (!e.payer || e.payer === NOBODY) return [];
+  return [{ u: String(e.payer), g: Number(e.amount_grosz), m: e.method === "cash" ? "cash" : "card" }];
+}
+export const assignedOf = (e) => payments(e).reduce((s, p) => s + p.g, 0);
 
 // Each participant's share in minor units. Equal split; leftover grosz go to the first participants,
 // so the shares always add up exactly to the amount.
-export function shares(e, users) {
+export function shares(e, users, amount = Number(e.amount_grosz)) {
   const ps = participants(e, users);
-  const amt = Number(e.amount_grosz);
+  const amt = amount;
   const base = Math.floor(amt / ps.length);
   let rest = amt - base * ps.length;
   const out = {};
@@ -59,16 +77,19 @@ export function shares(e, users) {
 export function balance(rows, users) {
   const r = emptyLedger(users);
   for (const e of rows) {
-    if (!isPaid(e) || !r[e.payer]) continue;
+    if (!isPaid(e)) continue;
     const amt = Number(e.amount_grosz);
     if (e.kind === "transfer") {
-      if (!r[e.to_user] || e.to_user === e.payer) continue;
+      if (!r[e.payer] || !r[e.to_user] || e.to_user === e.payer) continue;
       r[e.payer].sent += amt;
       r[e.to_user].received += amt;
       continue;
     }
-    r[e.payer].paid += amt;
-    for (const [k, v] of Object.entries(shares(e, users))) r[k].consumed += v;
+    // only the assigned part of a bill counts (paid and shared); the unassigned rest waits until it is assigned
+    let got = 0;
+    for (const p of payments(e)) { if (!r[p.u]) continue; r[p.u].paid += p.g; got += p.g; }
+    if (!got) continue;
+    for (const [k, v] of Object.entries(shares(e, users, got))) r[k].consumed += v;
   }
   for (const k of Object.keys(r)) r[k].net = r[k].paid - r[k].consumed + r[k].sent - r[k].received;
   return r;

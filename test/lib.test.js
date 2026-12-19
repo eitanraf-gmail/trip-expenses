@@ -38,11 +38,25 @@ test("transfer settles and is not a cost: 120 by a => everyone owes 20; b pays a
   assert.equal(r.b.PLN.total, 2000);
 });
 
-test("no per-entry split: stored parts are ignored, the total is divided by all members", () => {
+test("participants: an expense is on the chosen members only; empty = everyone", () => {
   const b = balance([ex("c", 600, "c"), ex("a", 60, "a,b")], users);
-  assert.equal(b.c.net, 60000 - 11000);
-  assert.equal(b.a.net, 6000 - 11000);
-  assert.equal(b.f.net, -11000);
+  assert.equal(b.c.net, 0);          // 600 on c only, paid by c
+  assert.equal(b.a.net, 6000 - 3000); // 60 on a and b
+  assert.equal(b.b.net, -3000);
+  assert.equal(b.f.net, 0);
+  const all = balance([ex("a", 600)], users);
+  assert.equal(all.f.net, -10000);
+});
+
+test("bill with several payers and an unassigned rest: only the assigned part counts", () => {
+  const bill = ex("a", 765, "", "PLN", { pays: JSON.stringify([{ u: "a", g: 12100, m: "card" }, { u: "b", g: 32200, m: "cash" }]) });
+  const b = balance([bill], users.slice(0, 3)); // a, b, c share the assigned 443
+  assert.equal(b.a.paid, 12100);
+  assert.equal(b.b.paid, 32200);
+  assert.equal(sum(Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.net]))), 0);
+  assert.equal(b.c.consumed + b.a.consumed + b.b.consumed, 44300);
+  const none = balance([ex("none", 100)], users);
+  assert.equal(none.a.consumed, 0); // nothing assigned yet: no effect
 });
 
 test("the sum of all nets is always 0", () => {
@@ -103,9 +117,16 @@ test("cost report: equal share per person, by category and sub", () => {
   assert.deepEqual(r.b.PLN.bySub["קניות"], { "ביגוד": 500 });
 });
 
-test("validate: no participants stored; transfer needs another member", () => {
-  const [row] = validate({ amount: "10", payer: "a", date: "2026-12-17", category: "אוכל", parts: ["c"] }, users, 1);
-  assert.equal(row.parts, "");
+test("validate: participants, payments, unassigned bill; transfer needs another member", () => {
+  const [row] = validate({ amount: "10", payer: "a", date: "2026-12-17", category: "אוכל", parts: ["c", "zz"] }, users, 1);
+  assert.equal(row.parts, "c");
+  assert.equal(validate({ amount: "10", payer: "a", date: "2026-12-17", parts: users.map((u) => u.key) }, users, 1)[0].parts, "");
+  const [bill] = validate({ amount: "765", date: "2026-12-17", pays: [{ u: "a", amount: "121", method: "card" }, { u: "b", amount: "300", method: "cash" }] }, users, 1);
+  assert.equal(bill.payer, "a");
+  assert.deepEqual(JSON.parse(bill.pays), [{ u: "a", g: 12100, m: "card" }, { u: "b", g: 30000, m: "cash" }]);
+  assert.equal(validate({ amount: "765", date: "2026-12-17", pays: [] }, users, 1)[0].payer, "none");
+  assert.ok(validate({ amount: "10", date: "2026-12-17", pays: [{ u: "a", amount: "11" }] }, users, 1)[1]);
+  assert.equal(validate({ amount: "10", date: "2026-12-17", pays: [{ u: "a", amount: "10", method: "cash" }] }, users, 1)[0].pays, "");
   assert.ok(validate({ kind: "transfer", amount: "10", payer: "a", to_user: "a", date: "2026-12-17" }, users, 1)[1]);
   const [t] = validate({ kind: "transfer", amount: "10", payer: "a", to_user: "b", date: "2026-12-17" }, users, 1);
   assert.equal(t.to_user, "b");

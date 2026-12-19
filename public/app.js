@@ -13,7 +13,7 @@ const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFract
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false;
-const state = { kind: "expense", currency: "PLN", payer: null, to: null, category: "אוכל", sub: "", method: "card" };
+const state = { kind: "expense", currency: "PLN", payer: null, to: null, category: "אוכל", sub: "", method: "card", parts: [] };
 // Base categories + ones the users created (under "אחר"), "אחר" last.
 function allCategories() {
   const base = CATEGORIES.filter((c) => c !== "אחר");
@@ -47,7 +47,30 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const KITTY = "kitty";
+const KITTY = "kitty", NOBODY = "none";
+// Who paid an expense: [{u, g, m}] — several payers / partly unassigned (pays JSON) or the single payer
+function paysOf(e) {
+  if (e.pays) { try { const a = JSON.parse(e.pays); if (Array.isArray(a)) return a.filter((p) => p && p.u && p.g > 0); } catch {} }
+  if (!e.payer || e.payer === NOBODY) return [];
+  return [{ u: e.payer, g: e.amount_grosz, m: e.method === "cash" ? "cash" : "card" }];
+}
+const leftOf = (e) => (e.kind === "transfer" ? 0 : e.amount_grosz - paysOf(e).reduce((s, p) => s + p.g, 0));
+const whoName = (k) => (k === KITTY ? "💰 קופה" : nameOf(k));
+// short: "איתן" / "3 משלמים" / "לא משויך"
+function whoPaid(e) {
+  const ps = paysOf(e);
+  if (!ps.length) return "לא משויך";
+  return ps.length === 1 && !leftOf(e) ? whoName(ps[0].u) : `${ps.length} משלמים`;
+}
+// full: "איתן 121.00 zł כרטיס · אורלי 300.00 zł מזומן · לא משויך 344.00 zł" + "על: ..." when not everyone
+function payDetail(e) {
+  if (e.kind === "transfer") return "";
+  const ps = paysOf(e), left = leftOf(e);
+  const parts = String(e.parts || "").split(",").filter(Boolean);
+  const multi = ps.length > 1 || left > 0;
+  return [multi ? ps.map((p) => `${esc(whoName(p.u))} ${pln(p.g, e.currency)} ${p.m === "cash" ? "מזומן" : "כרטיס"}`).join(" · ") + (left > 0 ? `${ps.length ? " · " : ""}<b class="neg">לא משויך ${pln(left, e.currency)}</b>` : "") : "",
+    parts.length ? `על: ${parts.map((k) => esc(nameOf(k))).join(", ")}` : ""].filter(Boolean).join("<br>");
+}
 const nameOf = (k) => k === KITTY ? "קופה משותפת" : USERS.find((u) => u.key === k)?.name ?? k;
 
 // ---------- tabs ----------
@@ -94,6 +117,26 @@ function updateKind() {
   updateSplit();
 }
 
+// Who the expense is on: [] = everyone; otherwise the chosen members
+function renderParts() {
+  const all = !state.parts.length;
+  $("#parts").innerHTML = `<button type="button" data-part="*" class="${all ? "on" : ""}">כולם</button>` +
+    USERS.map((u) => `<button type="button" data-part="${esc(u.key)}" class="${!all && state.parts.includes(u.key) ? "on" : ""}">${esc(u.name)}</button>`).join("");
+  $("#partsNote").textContent = all ? `מתחלקת שווה בין כל ${USERS.length} החברים` : `מתחלקת שווה בין ${state.parts.length}: ${state.parts.map(nameOf).join(", ")}`;
+}
+$("#parts").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-part]");
+  if (!b) return;
+  const k = b.dataset.part;
+  if (k === "*") state.parts = [];
+  else {
+    const cur = state.parts.length ? state.parts : USERS.map((u) => u.key); // from "everyone", a tap takes that person out
+    state.parts = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    if (state.parts.length === USERS.length) state.parts = [];
+  }
+  renderParts();
+});
+
 // No split on entry: an expense only records who paid. Balancing (tab "איזון") divides the total equally.
 function updateSplit() {
   $("#amountLabel").textContent = (state.kind === "transfer" ? "סכום ההעברה" : state.kind === "deposit" ? "סכום ההפקדה" : "סכום") + " (" + SYM[state.currency] + ")";
@@ -129,6 +172,8 @@ function resetForm() {
   state.currency = "PLN";
   state.method = localStorage.getItem("method_" + ME.key) || "card";
   state.sub = "";
+  state.parts = [];
+  renderParts();
   renderSubs();
   setSeg($("#kind"), "kind", "expense");
   setSeg($("#currency"), "currency", "PLN");
@@ -166,6 +211,10 @@ function editExpense(e) {
   updateKind();
   $("#submitBtn").textContent = "עדכון";
   $("#cancelEdit").classList.remove("hidden");
+  state.parts = String(e.parts || "").split(",").filter((k) => USERS.some((u) => u.key === k));
+  renderParts();
+  closeMulti();
+  if (e.kind === "expense" && (paysOf(e).length > 1 || leftOf(e) > 0)) openMulti(null, e);
   showTab("add");
 }
 
@@ -195,8 +244,8 @@ function billParts(e) {
   if (e.kind !== "expense" || !String(e.description || "").includes("חלק מחשבון")) return [e];
   return EXPENSES.filter((x) => x.kind === "expense" && x.date === e.date && x.currency === e.currency && x.place === e.place && x.description === e.description);
 }
-let multiExisting = null; // payer -> record id, when re-splitting a bill that was already saved
-function openMulti(sibs) {
+let multiExisting = null; // ids of the separate records of an older split bill (merged into one on save)
+function openMulti(sibs, rec) {
   multiOn = true;
   multiExisting = null;
   $("#multi").classList.remove("hidden");
@@ -205,21 +254,24 @@ function openMulti(sibs) {
   $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><button type="button" class="mname"><span class="box"></span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</button>
     <input inputmode="decimal" placeholder="0">
     <div class="seg small"><button type="button" data-m="card" class="on">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
-  if (sibs && sibs.length > 1) {
-    // the whole bill: total in the amount field, each existing part in its row
-    multiExisting = {};
+  const fill = (k, g2, m2) => {
+    const r = $("#multiRows").querySelector(`[data-k="${k}"]`);
+    if (!r) return;
+    const inp = r.querySelector("input");
+    inp.value = ((g(inp.value) + g2) / 100).toFixed(2);
+    setMRow(r, m2 === "cash" ? "cash" : "card");
+  };
+  if (rec) {
+    for (const p of paysOf(rec)) fill(p.u, p.g, p.m);
+  } else if (sibs && sibs.length > 1) {
+    // an older bill saved as separate records: load all parts; on save they become one record
+    multiExisting = sibs.map((x) => x.id);
     // bill total: from the "חלק מחשבון X" tag (parts may not be recorded yet), at least the sum of the parts
     const sum = sibs.reduce((s, x) => s + x.amount_grosz, 0);
     const m = String(sibs[0].description).match(/חלק מחשבון ([\d,.]+)/);
     const tagged = m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
     $("#form").amount.value = (Math.max(sum, tagged) / 100).toFixed(2);
-    for (const x of sibs) {
-      const r = $("#multiRows").querySelector(`[data-k="${x.payer}"]`);
-      if (!r || multiExisting[x.payer]) continue;
-      multiExisting[x.payer] = x.id;
-      r.querySelector("input").value = (x.amount_grosz / 100).toFixed(2);
-      setMRow(r, x.method === "cash" ? "cash" : "card");
-    }
+    for (const x of sibs) for (const p of paysOf(x)) fill(p.u, p.g, p.m);
   } else {
     const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
     if (row) { row.querySelector("input").value = $("#form").amount.value; setMRow(row, state.method); }
@@ -244,7 +296,7 @@ function multiSum() {
   if (!multiOn) return;
   const total = g($("#form").amount.value), done = multiParts().reduce((s, p) => s + p.grosz, 0), left = total - done;
   $("#multiSum").innerHTML = `סה"כ החשבון ${pln(total, state.currency)} · חולק ${pln(done, state.currency)} · ` +
-    (left === 0 ? '<b class="pos">מאוזן ✓</b>' : `<b class="neg">${left > 0 ? "נותר" : "עודף"} ${pln(Math.abs(left), state.currency)}</b>`);
+    (left === 0 ? '<b class="pos">מאוזן ✓</b>' : left > 0 ? `<b class="neg">לא משויך ${pln(left, state.currency)}</b>` : `<b class="neg">עודף ${pln(-left, state.currency)}</b>`);
 }
 $("#multiBtn").addEventListener("click", () => (multiOn ? closeMulti() : openMulti()));
 $("#multiRows").addEventListener("input", multiSum);
@@ -296,38 +348,29 @@ $("#form").addEventListener("submit", async (ev) => {
     description: f.description.value,
     date: f.date.value,
     time: f.time.value,
+    parts: state.kind === "expense" ? state.parts : [],
   };
   const btn = $("#submitBtn");
   if (multiOn && state.kind === "expense") {
-    const parts = multiParts(), total = g(f.amount.value), done = parts.reduce((s, p) => s + p.grosz, 0);
-    if (!total || !parts.length) return flash("חסר סכום", true);
-    if (done > total) return flash("סכום החלקים גדול מסכום החשבון", true);
-    // a part not recorded yet (e.g. a friend who has not joined): save what is known, add the rest later with "פיצול"
-    if (done < total && !confirm(`נותרו ${pln(total - done, state.currency)} שלא שויכו לאף אחד. לשמור בכל זאת? אפשר להשלים אחר כך ב"פיצול".`)) return;
-    const tag = `חלק מחשבון ${pln(total, state.currency)}`;
-    const base = body.description.replace(BILL_TAG, "").trim();
-    const desc = (base ? base + " · " : "") + tag;
-    const existing = multiExisting;
-    // one receipt for the whole bill: a new photo, or the one already on any of its parts
-    const ids = [f.id.value, ...Object.values(existing || {})].map(Number).filter(Boolean);
+    const parts = multiParts(), total = g(f.amount.value), done = parts.reduce((s2, p) => s2 + p.grosz, 0);
+    if (!total) return flash("חסר סכום", true);
+    if (done > total) return flash("סכום התשלומים גדול מסכום ההוצאה", true);
+    body.pays = parts.map((p) => ({ u: p.payer, amount: (p.grosz / 100).toFixed(2), method: p.method }));
+    body.description = body.description.replace(BILL_TAG, "").trim();
+    const legacy = multiExisting || [];
+    // one receipt for the whole bill: a new photo, or the one already on it / on any of its older parts
+    const ids = [Number(f.id.value), ...legacy].filter(Boolean);
     body.receipt_key = body.receipt_key || EXPENSES.find((x) => ids.includes(x.id) && x.receipt_key)?.receipt_key || null;
-    const first = parts.find((p) => p.payer === state.payer) || parts[0];
     btn.disabled = true;
-    let saved = 0;
     try {
-      for (const p of [first, ...parts.filter((x) => x !== first)]) {
-        const b2 = { ...body, payer: p.payer, method: p.method, amount: (p.grosz / 100).toFixed(2), description: parts.length > 1 ? desc : base };
-        const id = existing ? existing[p.payer] : p === first ? f.id.value : null;
-        if (id) await api(P("/expenses/" + id), { method: "PUT", body: b2 });
-        else await api(P("/expenses"), { method: "POST", body: b2 });
-        saved++;
-      }
-      // re-split of a saved bill: a payer whose part is now 0 — that record is deleted (documented in the log)
-      if (existing) for (const [k, id] of Object.entries(existing)) if (!parts.some((p) => p.payer === k)) await api(P("/expenses/" + id), { method: "DELETE" });
-      flash(`נשמרו ${saved} רשומות ✓`);
+      if (f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body });
+      else await api(P("/expenses"), { method: "POST", body });
+      // an older bill kept as separate records: merged into this one, the others are deleted (logged, restorable)
+      for (const id of legacy) if (id !== Number(f.id.value)) await api(P("/expenses/" + id), { method: "DELETE" });
+      flash(done < total ? `נשמר ✓ · לא משויך ${pln(total - done, state.currency)}` : "נשמר ✓");
       resetForm();
     } catch (e) {
-      flash(`שגיאה אחרי ${saved} רשומות: ${e.message}`, true);
+      flash("שגיאה: " + e.message, true);
     } finally {
       btn.disabled = false;
       await refresh();
@@ -373,6 +416,7 @@ function renderBanner(b) {
       <tr class="tot"><td>סה"כ הוצאות</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
     <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
     ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(-b.balances[c][KITTY].net, c)}</b></div>`).join("")}
+    ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} בהוצאות עוד לא שויכו למשלם (עריכה ← "שילמו כמה אנשים")</div>`).join("")}
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
 
@@ -409,7 +453,8 @@ function renderList() {
       continue;
     }
     html += `<div class="item" data-id="${e.id}">
-      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.payer === KITTY ? "💰 מהקופה" : esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} · ${e.method === "cash" ? "מזומן" : "כרטיס"}</div>
+      <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(whoPaid(e))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}</div>
+      ${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
       ${btns(e)}
     </div>`;
@@ -426,7 +471,8 @@ $("#items").addEventListener("click", async (ev) => {
   if (b.dataset.act === "split") {
     const sibs = billParts(e);
     editExpense(e);
-    openMulti(sibs.length > 1 && sibs.every(canEdit) ? sibs : null);
+    if (sibs.length > 1 && sibs.every(canEdit)) openMulti(sibs);
+    else if (!multiOn) openMulti(null, e);
   }
   if (b.dataset.act === "del" && confirm(`למחוק ${pln(e.amount_grosz, e.currency)} (${e.category})?`)) {
     await api(P("/expenses/" + id), { method: "DELETE" });
@@ -460,7 +506,7 @@ function renderDayView(days) {
   else {
     for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם</th></tr>
       ${USERS.filter((u) => d.day[u.key].paid).map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td></tr>`).join("")}</table>`;
-    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(e.to_user)) + " (העברה)" : ""}</div>
+    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? esc(nameOf(e.payer)) + " → " + esc(nameOf(e.to_user)) + " (העברה)" : esc(whoPaid(e))}</div>${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
       <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
   $("#dayView").innerHTML = html + "</div>";
@@ -506,7 +552,7 @@ async function renderDeleted() {
   catch (e) { $("#deletedList").innerHTML = `<div class="ev bad">לא ניתן לטעון: ${esc(e.message)}</div>`; return; }
   const when = (at) => at ? new Date(at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   $("#deletedList").innerHTML = rows.length ? rows.map((e) => `<div class="ev" data-id="${e.id}">
-      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? `${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}` : `${esc(e.category)} · שילם/ה ${esc(nameOf(e.payer))}`} · ${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}</div>
+      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? `${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}` : `${esc(e.category)} · ${esc(whoPaid(e))}`} · ${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}</div>
       <div class="l2">נמחק ע"י ${esc(nameOf(e.updated_by))} · ${when(e.updated_at)} <button type="button" data-restore="${e.id}">שחזור</button></div></div>`).join("")
     : '<div class="ev">אין רשומות שנמחקו.</div>';
 }
@@ -523,7 +569,7 @@ function renderAdmin() {
   if (!INFO?.isAdmin) return;
   const rows = [...EXPENSES].sort((a, b) => a.id - b.id);
   $("#adminKeep").innerHTML = rows.length ? rows.map((e) => `<label class="keep"><input type="checkbox" value="${e.id}">
-      #${e.id} · ${pln(e.amount_grosz, e.currency)} · ${e.kind === "transfer" ? "העברה" : esc(e.category)} · ${esc(nameOf(e.payer))} · ${esc(fmtD(e.date))}</label>`).join("")
+      #${e.id} · ${pln(e.amount_grosz, e.currency)} · ${e.kind === "transfer" ? "העברה" : esc(e.category)} · ${esc(e.kind === "transfer" ? nameOf(e.payer) : whoPaid(e))} · ${esc(fmtD(e.date))}</label>`).join("")
     : '<div class="ev">אין רשומות פעילות.</div>';
 }
 async function adminCall(body, question) {
@@ -576,7 +622,7 @@ async function renderReceipts() {
     const pdf = /\.pdf$/i.test(e.receipt_key);
     const what = e.kind === "transfer" ? "העברה" : esc(e.category) + (e.sub ? " · " + esc(e.sub) : "");
     return `<div class="item rc-item">
-      <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(nameOf(e.payer))}</div>
+      <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(e.kind === "transfer" ? nameOf(e.payer) : whoPaid(e))}</div>
       <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
       ${pdf
         ? pdfBtns(url)
@@ -625,13 +671,15 @@ async function renderCost() {
     const k = (c.cats[e.category] ??= { total: 0, subs: {}, payers: {}, rows: [] });
     c.total += e.amount_grosz; k.total += e.amount_grosz;
     if (e.sub) k.subs[e.sub] = (k.subs[e.sub] || 0) + e.amount_grosz;
-    k.payers[e.payer] = (k.payers[e.payer] || 0) + e.amount_grosz;
+    for (const p of paysOf(e)) k.payers[p.u] = (k.payers[p.u] || 0) + p.g;
+    k.left = (k.left || 0) + leftOf(e);
     k.rows.push(e);
   }
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => by[c]);
   // each category opens (tap) to its records: date, amount, who paid, cash/card, place, description
   const line = (e, cur) => `<div class="crow" data-id="${e.id}"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
-    <span>${e.payer === KITTY ? "💰 מהקופה" : esc(nameOf(e.payer))} · ${e.method === "cash" ? "מזומן" : "כרטיס"}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
+    <span>${esc(whoPaid(e))}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
+    ${payDetail(e) ? `<div class="sub">${payDetail(e)}</div>` : ""}
     ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
     ${canEdit(e) ? '<div class="cbtns"><button type="button" data-cact="split">פיצול</button><button type="button" data-cact="edit">עריכה</button></div>' : ""}</div>`;
   $("#cost").innerHTML = curs.length ? curs.map((cur) => {
@@ -639,7 +687,7 @@ async function renderCost() {
     return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
       `<details class="cat"><summary><b>${esc(cat)}</b><b>${pln(k.total, cur)}</b><span class="cnt">${k.rows.length} ›</span></summary>
         ${Object.keys(k.subs).length ? `<div class="sub">${Object.entries(k.subs).sort((a, b) => b[1] - a[1]).map(([s2, v]) => `${esc(s2)} ${pln(v, cur)}`).join(" · ")}</div>` : ""}
-        <div class="sub">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${p2 === KITTY ? "💰 קופה" : esc(nameOf(p2))} ${pln(v, cur)}`).join(" · ")}</div>
+        <div class="sub">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${esc(whoName(p2))} ${pln(v, cur)}`).join(" · ")}${k.left ? ` · <b class="neg">לא משויך ${pln(k.left, cur)}</b>` : ""}</div>
         ${k.rows.slice().sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map((e) => line(e, cur)).join("")}
       </details>`).join("")}</div>`;
   }).join("") : '<p class="hint">אין עדיין הוצאות.</p>';
@@ -654,7 +702,8 @@ $("#cost").addEventListener("click", (ev) => {
   if (b.dataset.cact === "edit") return editExpense(e);
   const sibs = billParts(e);
   editExpense(e);
-  openMulti(sibs.length > 1 && sibs.every(canEdit) ? sibs : null);
+  if (sibs.length > 1 && sibs.every(canEdit)) openMulti(sibs);
+  else if (!multiOn) openMulti(null, e);
 });
 
 // ---------- close (ILS settlement) ----------
@@ -681,7 +730,9 @@ async function renderClose() {
       tr.push(`<div class="item"><div class="l1">${esc(nameOf(debt[i].k))} ← מעביר/ה ל${esc(nameOf(cred[j].k))} <b>${pln(a, c)}</b> ${doneBtn(debt[i].k, cred[j].k, c, (a / 100).toFixed(2))}</div></div>`);
       debt[i].v -= a; cred[j].v -= a; if (!debt[i].v) i++; if (!cred[j].v) j++;
     }
-    return `<div class="card"><h3>${SYM[c]} · סה"כ ${pln(b.totals[c] || 0, c)} · חלק שווה לכל אחד מ-${USERS.length}</h3>
+    return `<div class="card"><h3>${SYM[c]} · סה"כ ${pln(b.totals[c] || 0, c)}</h3>
+      <div class="sub">"חלק" = החלק של כל אחד בהוצאות שהשתתף בהן (ברירת מחדל: כולם, שווה בשווה).</div>
+      ${b.unassigned?.[c] ? `<div class="next">⚠️ ${pln(b.unassigned[c], c)} עוד לא שויכו למשלם — לא נכללים באיזון עד שישויכו.</div>` : ""}
       <table class="nets"><tr><th></th><th>שילם</th><th>חלק</th><th>יתרה</th></tr>${rows}</table>
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
@@ -706,10 +757,10 @@ function kittyCard() {
   const how = (e) => (e.method === "cash" ? "cash" : "card");
   const out = [];
   for (const c of ["PLN", "EUR", "USD", "ILS"]) {
-    const rows = EXPENSES.filter((e) => e.currency === c && (e.payer === KITTY || e.to_user === KITTY));
+    const rows = EXPENSES.filter((e) => e.currency === c && (e.to_user === KITTY || (e.kind === "transfer" ? e.payer === KITTY : paysOf(e).some((p) => p.u === KITTY))));
     if (!rows.length) continue;
     const deps = rows.filter((e) => e.kind === "transfer" && e.to_user === KITTY);
-    const spent = rows.filter((e) => e.kind !== "transfer" && e.payer === KITTY);
+    const spent = rows.filter((e) => e.kind !== "transfer").flatMap((e) => paysOf(e).filter((p) => p.u === KITTY).map((p) => ({ category: e.category, amount_grosz: p.g, method: p.m })));
     const paidOut = rows.filter((e) => e.kind === "transfer" && e.payer === KITTY);
     const sum = (l) => l.reduce((s, e) => s + e.amount_grosz, 0);
     const byM = USERS.map((u) => { const l = deps.filter((e) => e.payer === u.key); return l.length ? `<tr><td>${esc(u.name)}</td><td>${amt(sum(l))}</td><td>${amt(sum(l.filter((e) => how(e) === "cash")))}</td><td>${amt(sum(l.filter((e) => how(e) === "card")))}</td></tr>` : ""; }).join("");

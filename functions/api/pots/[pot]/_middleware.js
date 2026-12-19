@@ -1,5 +1,5 @@
 // Authorization for /api/pots/:pot/* — caller must be a member (or the read-only Make service token).
-import { json } from "../../../_lib.js";
+import { json, payments } from "../../../_lib.js";
 import { potMembers, ensureSchema, logEvent } from "../../../_store.js";
 
 export async function onRequest(context) {
@@ -45,9 +45,16 @@ function fmt(e, members = []) {
   const nm = (k) => k === "kitty" ? "קופה משותפת" : members.find((m) => m.key === String(k))?.name ?? k;
   const amt = `${(e.amount_grosz / 100).toFixed(2)} ${e.currency}`;
   const head = e.kind === "transfer" ? `העברה ${amt} · ${nm(e.payer)} העביר/ה ל${nm(e.to_user)}`
-    : `${amt} · ${e.category}${e.sub ? " · " + e.sub : ""} · שילם/ה ${nm(e.payer)}`;
+    : `${amt} · ${e.category}${e.sub ? " · " + e.sub : ""} · ${payLine(e, nm)}`;
   const parts = e.kind === "transfer" || !e.parts ? "" : ` · משתתפים: ${String(e.parts).split(",").map(nm).join(", ")}`;
   return `${head}${parts} · ${e.date}${e.place ? " · " + e.place : ""}${e.description ? " · " + e.description : ""}`;
+}
+
+function payLine(e, nm) {
+  const ps = payments(e);
+  const left = e.amount_grosz - ps.reduce((s, p) => s + p.g, 0);
+  const list = ps.map((p) => `${nm(p.u)} ${(p.g / 100).toFixed(2)} ${p.m === "cash" ? "מזומן" : "כרטיס"}`).join(", ");
+  return (list ? "שילמו: " + list : "") + (left > 0 ? `${list ? " · " : ""}לא משויך ${(left / 100).toFixed(2)}` : "");
 }
 
 function describe(method, rest, service) {

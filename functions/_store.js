@@ -1,5 +1,5 @@
 // D1 access helpers.
-import { toGrosz, CURRENCIES, SUBCATEGORIES, KITTY } from "./_lib.js";
+import { toGrosz, CURRENCIES, SUBCATEGORIES, KITTY, NOBODY } from "./_lib.js";
 
 export const CATEGORIES = ["אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
 export const METHODS = ["card", "cash"];
@@ -29,7 +29,7 @@ let schemaOk = false;
 export async function ensureSchema(env) {
   if (schemaOk) return;
   const { results } = await env.DB.prepare("PRAGMA table_info(expenses)").all();
-  for (const col of ["sub", "leg", "use_date", "booking", "parts", "to_user"]) {
+  for (const col of ["sub", "leg", "use_date", "booking", "parts", "to_user", "pays"]) {
     if (results.some((c) => c.name === col)) continue;
     try { await env.DB.prepare(`ALTER TABLE expenses ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
@@ -77,27 +77,48 @@ export function validate(body, users, potId) {
   const keys = [...users.map((u) => u.key), KITTY]; // the shared kitty may pay, receive deposits and pay out
   const amount = toGrosz(body.amount);
   if (amount == null) return [null, "סכום לא תקין"];
-  if (!keys.includes(String(body.payer))) return [null, "משלם לא תקין"];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || "")) return [null, "תאריך לא תקין"];
   const kind = body.kind === "transfer" ? "transfer" : "expense";
-  let parts = "", to_user = "";
+  let parts = "", to_user = "", pays = "", payer = String(body.payer ?? "");
+  let method = METHODS.includes(body.method) ? body.method : "card";
   if (kind === "transfer") {
+    if (!keys.includes(payer)) return [null, "משלם לא תקין"];
     to_user = String(body.to_user || "");
-    if (!keys.includes(to_user) || to_user === String(body.payer)) return [null, "למי הועבר — לא תקין"];
+    if (!keys.includes(to_user) || to_user === payer) return [null, "למי הועבר — לא תקין"];
+  } else {
+    // who paid: several payers and/or an unassigned rest (pays), or one payer
+    if (Array.isArray(body.pays)) {
+      const list = [];
+      for (const p of body.pays) {
+        const g = toGrosz(p?.amount);
+        if (g == null) continue;
+        const u = String(p.u ?? "");
+        if (!keys.includes(u)) return [null, "משלם לא תקין"];
+        list.push({ u, g, m: p.method === "cash" ? "cash" : "card" });
+      }
+      if (list.reduce((s, p) => s + p.g, 0) > amount) return [null, "סכום התשלומים גדול מסכום ההוצאה"];
+      payer = list[0]?.u ?? NOBODY;
+      if (list[0]) method = list[0].m;
+      // exactly one payer for the whole amount = an ordinary expense
+      pays = list.length === 1 && list[0].g === amount ? "" : JSON.stringify(list);
+    } else if (payer !== NOBODY && !keys.includes(payer)) return [null, "משלם לא תקין"];
+    // who the expense is on: chosen members; everyone (or nobody chosen) = empty
+    const members = users.map((u) => u.key);
+    const sel = [...new Set((Array.isArray(body.parts) ? body.parts : String(body.parts || "").split(",")).map(String))].filter((k) => members.includes(k));
+    parts = sel.length && sel.length < members.length ? sel.join(",") : "";
   }
   // No per-entry split: an expense is only a record of who paid. Balancing divides the total equally.
   const currency = CURRENCIES.includes(body.currency) ? body.currency : "PLN";
   // A category outside the list is a user-made one (typed under "אחר"); it becomes a button in the UI.
   const custom = String(body.category || "").trim().replace(/\s+/g, " ").slice(0, 30);
   const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(custom) ? custom : custom.length >= 2 && custom !== "החזר" ? custom : "אחר";
-  const method = METHODS.includes(body.method) ? body.method : "card";
   const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
-  return [{ receipt_key, kind, currency, date: body.date, time, place, payer: String(body.payer), to_user, parts, amount_grosz: amount,
+  return [{ receipt_key, kind, currency, date: body.date, time, place, payer, to_user, parts, pays, amount_grosz: amount,
     share_a: 0, category, sub, leg: "", use_date: "", status: "paid", booking: "", method, description }, null];
 }
 
