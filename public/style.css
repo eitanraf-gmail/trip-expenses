@@ -143,3 +143,12 @@ tr.mdet td { background:#f7f9fb; font-size:13px; text-align:right; }
 .item.flashrow { outline:3px solid #f2b705; transition:outline .3s; }
 .nets tr.tot td { border-top:2px solid var(--line); font-weight:600; }
 .recon { background:#f4f7fb; border-radius:8px; padding:8px 10px; margin:8px 0; font-size:14px; line-height:1.7; }
+/* simpler add form */
+.receipt-btn { padding:6px 8px; border-width:1px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.receipt-btn #receiptLabel { font-size:14px; }
+.receipt-btn .rsrc { margin:0; gap:6px; }
+.receipt-btn .rsrc label { padding:6px 10px; font-size:14px; margin:0; }
+details.more { margin:12px 0; border:1px solid var(--line); border-radius:10px; padding:6px 10px; background:#fff; }
+details.more summary { cursor:pointer; font-weight:600; padding:6px 0; }
+details.more summary #moreSum { font-weight:400; color:var(--muted); }
+#form fieldset { margin:8px 0; }

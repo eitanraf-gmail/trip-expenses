@@ -44,11 +44,11 @@
         <input type="hidden" name="id">
         <input type="hidden" name="receipt_key">
         <div class="receipt-btn" id="receiptBtn">
-          <span id="receiptLabel">קבלה — ימולא אוטומטית</span>
+          <span id="receiptLabel">🧾 קבלה (ממלא לבד)</span>
           <div class="rsrc">
             <label><input type="file" id="receiptCam" accept="image/*" capture="environment" hidden>📷 צילום</label>
-            <label><input type="file" id="receiptGal" accept="image/*" hidden>🖼️ גלריה / Google Photos</label>
-            <label><input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>📄 קובץ / PDF</label>
+            <label><input type="file" id="receiptGal" accept="image/*" hidden>🖼️ גלריה</label>
+            <label><input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>📄 קובץ</label>
           </div>
         </div>
         <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
@@ -57,26 +57,17 @@
           <button type="button" data-kind="deposit">הפקדה לקופה</button>
           <button type="button" data-kind="transfer">העברה בין חברים</button>
         </div>
+        <label class="amount">
+          <span id="amountLabel">סכום</span>
+          <input name="amount" inputmode="decimal" placeholder="0.00" required>
+        </label>
         <div class="seg small" id="currency">
           <button type="button" data-currency="PLN" class="on">זלוטי zł</button>
           <button type="button" data-currency="ILS">שקל ₪</button>
           <button type="button" data-currency="EUR">יורו €</button>
           <button type="button" data-currency="USD">דולר $</button>
         </div>
-        <label class="amount">
-          <span id="amountLabel">סכום</span>
-          <input name="amount" inputmode="decimal" placeholder="0.00" required>
-        </label>
 
-        <fieldset>
-          <legend>מתי שולם בפועל</legend>
-          <div class="row">
-            <label><span>תאריך התשלום</span><input name="date" type="date" required></label>
-            <label><span>שעה (לא חובה)</span><input name="time" type="time"></label>
-          </div>
-          <div class="picked" id="datePicked"></div>
-          <div class="hint">מועד הרישום נשמר אוטומטית ומוצג ברשימה.</div>
-        </fieldset>
 
         <fieldset>
           <legend id="payerLegend">מי שילם</legend>
@@ -84,18 +75,12 @@
           <div class="sub" id="kittyWarn"></div>
           <button type="button" class="expense-only linkish" id="multiBtn">שילמו כמה אנשים / עוד לא ידוע מי שילם</button>
           <div id="multi" class="hidden">
-            <p class="hint">כל מי שסימנת למעלה מתחלק בסכום שווה. מי ששילם בכרטיס: לחץ "כרטיס" והקלד את הסכום — השאר מתחלקים ביתרה. להסרה: לחץ שוב על השם למעלה.</p>
+            <p class="hint">כמה שמות = חלוקה שווה. כרטיס: הקלד סכום.</p>
             <div id="multiRows"></div>
             <div id="multiSum" class="sub"></div>
           </div>
         </fieldset>
 
-        <fieldset class="expense-only">
-          <legend>על מי ההוצאה (מי השתתף)</legend>
-          <div class="seg" id="parts"></div>
-          <div class="sub" id="partsNote"></div>
-
-        </fieldset>
 
         <fieldset class="transfer-only hidden">
           <legend>למי הועבר</legend>
@@ -106,11 +91,10 @@
           <legend>קטגוריה</legend>
           <div class="chips" id="category"></div>
           <div class="chips sub hidden" id="sub"></div>
-          <label id="newCatWrap" class="hidden"><span>קטגוריה חדשה (לא חובה) — תתווסף ככפתור</span><input name="newcat" maxlength="30" placeholder="למשל: ביטוח נסיעות"></label>
+          <label id="newCatWrap" class="hidden"><span>קטגוריה חדשה</span><input name="newcat" maxlength="30" placeholder="למשל: ביטוח נסיעות"></label>
         </fieldset>
 
-        <label><span>מקום</span><input name="place" placeholder="למשל: מסעדה בקז'ימייז'"></label>
-        <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
+        <label><span>מקום</span><input name="place" placeholder="לא חובה"></label>
 
         <fieldset id="methodWrap">
           <legend>אמצעי תשלום</legend>
@@ -119,6 +103,25 @@
             <button type="button" data-method="cash">מזומן</button>
           </div>
         </fieldset>
+
+        <details id="more" class="more">
+          <summary>עוד פרטים: <span id="moreSum"></span></summary>
+        <fieldset>
+          <legend>תאריך</legend>
+          <div class="row">
+            <label><span>תאריך</span><input name="date" type="date" required></label>
+            <label><span>שעה (לא חובה)</span><input name="time" type="time"></label>
+          </div>
+          <div class="picked" id="datePicked"></div>
+        </fieldset>
+        <fieldset class="expense-only">
+          <legend>מי השתתף</legend>
+          <div class="seg" id="parts"></div>
+          <div class="sub" id="partsNote"></div>
+
+        </fieldset>
+        <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
+        </details>
 
         <div class="actions">
           <button type="submit" class="primary" id="submitBtn">שמירה</button>

@@ -219,6 +219,8 @@ function resetForm() {
   $("#submitBtn").textContent = "שמירה";
   $("#cancelEdit").classList.add("hidden");
   closeMulti();
+  if ($("#more")) $("#more").open = false;
+  setTimeout(moreSum);
 }
 
 function editExpense(e) {
@@ -252,6 +254,8 @@ function editExpense(e) {
   closeMulti();
   if (e.kind === "expense" && isEach(e)) { state.payer = EACH; setSeg($("#payer"), "payer", EACH); renderParts(); }
   else if (e.kind === "expense" && (paysOf(e).length > 1 || leftOf(e) > 0)) openMulti(null, e);
+  $("#more").open = !!(state.parts.length || e.description);
+  moreSum();
   showTab("add");
 }
 
@@ -414,7 +418,7 @@ function kittyWarn() {
   const fromKitty = state.kind === "expense" && !multiOn && state.payer === KITTY;
   const cash = kittyCash(state.currency) + (fromKitty && $("#form").id.value ? (EXPENSES.find((x) => x.id === Number($("#form").id.value))?.amount_grosz || 0) : 0);
   const after = cash - (fromKitty ? g($("#form").amount.value) : 0);
-  el.innerHTML = fromKitty ? (after < 0 ? `⚠️ בקופה ${pln(cash, state.currency)} — חריגה של <b>${pln(-after, state.currency)}</b>. אחרי השמירה: "איזון הקופה" בלשונית איזון.` : `בקופה ${pln(cash, state.currency)} · יישאר ${pln(after, state.currency)}`) : "";
+  el.innerHTML = fromKitty ? (after < 0 ? `⚠️ חסר בקופה <b>${pln(-after, state.currency)}</b>` : `בקופה ${pln(cash, state.currency)} · יישאר ${pln(after, state.currency)}`) : "";
 }
 $("#form").amount.addEventListener("input", kittyWarn);
 $("#form").amount.addEventListener("input", () => state.payer === EACH && renderParts());
@@ -1420,3 +1424,13 @@ async function boot() {
 }
 boot();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// "עוד פרטים" (date, participants, description) stays closed; its title shows what is set
+function moreSum() {
+  const f = $("#form"), el = $("#moreSum");
+  if (!el) return;
+  const d = f.date.value === now().date ? "היום" : fmtD(f.date.value);
+  const ps = state.kind === "expense" ? (state.parts?.length ? `${state.parts.length} משתתפים` : "כולם") : "";
+  el.textContent = [d, ps, f.description.value && "תיאור"].filter(Boolean).join(" · ");
+}
+["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
