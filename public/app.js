@@ -734,10 +734,10 @@ function renderDayView(days) {
   let html = `<div class="card"><h3>${esc(dayLabel(date))} · ${date}</h3>`;
   if (!list.length) html += '<div class="sub">אין רשומות ביום הזה.</div>';
   else {
-    for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם</th></tr>
+    for (const d of ds) html += `<table><tr><th>${SYM[d.currency]}</th><th>שילם ביום הזה</th></tr>
       ${USERS.filter((u) => d.day[u.key].paid).map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td></tr>`).join("")}</table>`;
-    html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? esc(nameOf(e.payer)) + " → " + esc(nameOf(e.to_user)) + " (העברה)" : esc(whoPaid(e))}</div>${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
-      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
+    html += `<details class="more"><summary>רשומות היום (${list.length})</summary>` + list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? esc(nameOf(e.payer)) + " → " + esc(nameOf(e.to_user)) + " (העברה)" : esc(whoPaid(e))}</div>${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
+      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("") + "</details>";
   }
   $("#dayView").innerHTML = html + "</div>";
 }
@@ -908,15 +908,15 @@ function contribCard(bal, c, bodyOnly = false) {
     const r2 = L[u.key], d = dep(u.key), all = d + r2.paid;
     tot.dep += d; tot.paid += r2.paid; tot.all += all; tot.share += r2.consumed; tot.net += r2.net; tot.x += xf(u.key);
     return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td>
-      <td>${amt(d)}</td><td>${amt(r2.paid)}</td><td><b>${amt(all)}</b></td><td>${amt(r2.consumed)}</td>${anyX ? `<td>${xf(u.key) ? (xf(u.key) > 0 ? "+" : "−") + amt(xf(u.key)) : "—"}</td>` : ""}
+      <td><b>${amt(all)}</b></td><td>${amt(r2.consumed)}</td>${anyX ? `<td>${xf(u.key) ? (xf(u.key) > 0 ? "+" : "−") + amt(xf(u.key)) : "—"}</td>` : ""}
       <td class="${r2.net > 0 ? "pos" : r2.net < 0 ? "neg" : ""}">${r2.net > 0 ? "מגיע " + amt(r2.net) : r2.net < 0 ? "חסר " + amt(r2.net) : "מאוזן ✓"}</td></tr>`;
   }).join("");
   const kLeft = -L[KITTY].net;
-  const body = `<div class="sub">כל מה שמישהו שם בשביל הקבוצה נחשב הפקדה: מזומן לקופה, וגם תשלום בכרטיס (או מזומן) על הוצאה של הקבוצה. "חלק" = כמה מההוצאות שייך לו. יתרה = הפקיד − חלק.</div>
-    <table class="nets"><tr><th></th><th>לקופה</th><th>שילם על הקבוצה</th><th>סה"כ הפקיד</th><th>חלק</th>${anyX ? "<th>העברות ביניהם</th>" : ""}<th>יתרה</th></tr>${rows}
-    <tr class="tot"><td>סה"כ</td><td>${amt(tot.dep)}</td><td>${amt(tot.paid)}</td><td>${amt(tot.all)}</td><td>${amt(tot.share)}</td>${anyX ? `<td>${amt(tot.x)}</td>` : ""}<td>${amt(tot.net)}</td></tr></table>
+  const body = `<div class="sub">הפקיד = לקופה + תשלומים על הקבוצה · חלק = מה שמגיע ממנו · לחיצה על שם = פירוט</div>
+    <table class="nets"><tr><th></th><th>הפקיד</th><th>חלק</th>${anyX ? "<th>העברות ביניהם</th>" : ""}<th>יתרה</th></tr>${rows}
+    <tr class="tot"><td>סה"כ</td><td>${amt(tot.all)}</td><td>${amt(tot.share)}</td>${anyX ? `<td>${amt(tot.x)}</td>` : ""}<td>${amt(tot.net)}</td></tr></table>
     <div class="recon">סה"כ הפקיד ${amt(tot.all)} − סה"כ הוצאות ${amt(tot.share)} = ${kLeft >= 0 ? `נשאר בקופה ${amt(kLeft)}` : `חריגה ${amt(kLeft)}`}
-    ${Math.abs(tot.net - kLeft) <= 1 ? "✓" : '<b class="neg">✗ לא תואם</b>'}<br>מאוזן = כל אחד הפקיד בדיוק את החלק שלו. "חסר" = צריך להפקיד עוד, "מגיע" = הפקיד יותר.</div>`;
+    ${Math.abs(tot.net - kLeft) <= 1 ? "✓" : '<b class="neg">✗ לא תואם</b>'}</div>`;
   return bodyOnly ? body : `<div class="card"><h3>💰 הפקדות · ${SYM[c]}</h3>${body}</div>`;
 }
 async function renderCost() {
@@ -978,23 +978,6 @@ async function renderClose() {
     const L = b.balances[c];
     // members: paid = own payments + deposits to the kitty (− payouts received from it)
     const dep = (k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
-    // one clear line per member: deposited to the kitty + paid directly = gave; minus their share = balance
-    const xfer = (k) => L[k].sent - dep(k) - L[k].received; // transfers between members (not deposits)
-    const anyX = USERS.some((u) => xfer(u.key));
-    const tot = { dep: 0, paid: 0, share: 0, net: 0, x: 0 };
-    const rows = USERS.map((u) => {
-      const r = L[u.key], d = dep(u.key), x = xfer(u.key);
-      tot.dep += d; tot.paid += r.paid; tot.share += r.consumed; tot.net += r.net; tot.x += x;
-      return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td>
-      <td>${amt(d)}</td><td>${amt(r.paid)}</td>${anyX ? `<td>${x ? (x > 0 ? "+" : "−") + amt(x) : "—"}</td>` : ""}<td>${amt(r.consumed)}</td>
-      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`;
-    }).join("") + `<tr class="tot"><td>סה"כ</td><td>${amt(tot.dep)}</td><td>${amt(tot.paid)}</td>${anyX ? `<td>${amt(tot.x)}</td>` : ""}<td>${amt(tot.share)}</td><td>${amt(tot.net)}</td></tr>`;
-    // the check: everything given = everything spent + what is still in the kitty
-    const K = L[KITTY], kSpent = K.paid, kOut = K.sent, kLeft = -K.net;
-    const check = `<div class="recon">
-      <div>💰 קופה: הופקד <b>${amt(tot.dep)}</b> − הוצאות מהקופה <b>${amt(kSpent)}</b>${kOut ? ` − הוחזר <b>${amt(kOut)}</b>` : ""} = ${kLeft >= 0 ? `נשאר בקופה <b>${amt(kLeft)}</b>` : `<b class="neg">חריגה ${amt(kLeft)}</b>`}</div>
-      <div>🧾 הוצאות: ${pln(b.totals[c] || 0, c)} = שולם ישירות <b>${amt(tot.paid)}</b> + מהקופה <b>${amt(kSpent)}</b>${b.unassigned?.[c] ? ` + לא משויך <b>${amt(b.unassigned[c])}</b>` : ""}</div>
-      <div>⚖️ סכום היתרות = ${amt(tot.net)} = ${kLeft >= 0 ? "מה שנשאר בקופה (חוזר לחברים בסגירה)" : "החריגה שצריך להשלים"} ${Math.abs(tot.net - kLeft) <= 1 ? "✓" : '<b class="neg">✗ לא תואם</b>'}</div></div>`;
     const debt = ALL.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
     const cred = ALL.map((u) => ({ k: u.key, v: L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
     const tr = []; let i = 0, j = 0;
@@ -1048,13 +1031,14 @@ function kittyCard() {
     }).join("");
     const n = USERS.length, each = left < 0 ? Math.ceil(-left / n) : 0;
     out.push(`<div class="card"><h3>💰 קופה משותפת · ${SYM[c]}</h3>
-      <div class="bal ${left < 0 ? "neg" : ""}">${left < 0 ? `חריגה: ${pln(-left, c)} — צריך להשלים` : `אמור להיות בקופה: ${pln(left, c)}`}</div>
+      <div class="bal ${left < 0 ? "neg" : ""}">${left < 0 ? `חסר בקופה: ${pln(-left, c)}` : `בקופה: ${pln(left, c)}`}</div>
       ${left < 0 ? `<button type="button" class="primary" data-kfill="${c}" data-each="${(each / 100).toFixed(2)}">איזון הקופה: כל אחד מוסיף ${pln(each, c)} (מזומן)</button>` : ""}
-      <div class="kday"><input inputmode="decimal" placeholder="סכום לכל אחד" data-kdaily-amt="${c}"><button type="button" data-kdaily="${c}">הפקדה יומית: כל ${n} החברים הוסיפו</button></div>
+      <div class="kday"><input inputmode="decimal" placeholder="סכום לכל אחד" data-kdaily-amt="${c}"><button type="button" data-kdaily="${c}">הפקדה יומית לכולם</button></div>
+      <details class="more"><summary>פירוט הקופה</summary>
       <div class="sub">לפי יום:</div><table class="nets"><tr><th></th><th>הופקד</th><th>הוצא</th><th>בסוף היום</th></tr>${dayRows}</table>
       <div class="sub">הופקד ${pln(sum(deps), c)} · הוצא ${pln(sum(spent), c)}${paidOut.length ? ` · הוחזר ${pln(sum(paidOut), c)}` : ""}</div>
       ${byM ? `<div class="sub">הפקדות:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byM}</table>` : ""}
-      ${byC ? `<div class="sub">על מה הוצא מהקופה:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byC}</table>` : ""}</div>`);
+      ${byC ? `<div class="sub">על מה הוצא מהקופה:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byC}</table>` : ""}</details></div>`);
   }
   return out.join("");
 }

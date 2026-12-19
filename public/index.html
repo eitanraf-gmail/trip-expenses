@@ -135,8 +135,9 @@
       <div id="dayToday" class="card"></div>
       <div id="kittyBox"></div>
       <div id="dayView"></div>
-      <h3>כל הימים</h3>
+      <details class="more"><summary>כל הימים</summary>
       <div id="days"></div>
+      </details>
     </section>
 
     <!-- LIST -->
@@ -169,12 +170,12 @@
       </div>
       <div class="card">
         <h3>רשומות שנמחקו</h3>
-        <p class="hint">כל חבר יכול למחוק. רשומה שנמחקה לא נעלמת: היא מופיעה כאן עם מי מחק ומתי, ואפשר לשחזר אותה.</p>
+        <p class="hint">אפשר לשחזר כל רשומה שנמחקה.</p>
         <div id="deletedList"></div>
       </div>
       <div class="card hidden" id="adminCard">
         <h3>ניהול — מנהל בלבד</h3>
-        <p class="hint">איפוס: סמן את הרשומות שנשארות. כל השאר נמחק לצמיתות (גם רשומות שכבר נמחקו), והיומן מתנקה. הפעולה עצמה נרשמת ביומן.</p>
+        <p class="hint">איפוס: סמן מה נשאר. כל השאר נמחק לצמיתות.</p>
         <div id="adminKeep"></div>
         <button type="button" class="danger" id="adminReset">איפוס — מחק את כל מה שלא מסומן</button>
         <button type="button" class="ghost" id="adminPurge">מחיקה לצמיתות של "רשומות שנמחקו"</button>
@@ -183,11 +184,11 @@
     </section>
 
     <section id="tab-close" class="tab">
-      <p class="hint">איזון: הסה"כ ששולם מתחלק שווה בשווה בין כל חברי הקופה. מי ששילם יותר מחלקו — מגיע לו; מי ששילם פחות — מעביר. כל העברה שבוצעה מסמנים "בוצע ✓", והיא נרשמת.</p>
       <div id="balanceByCur"></div>
-      <h3>סגירה סופית בשקלים (לא חובה)</h3>
+      <details class="more"><summary>סגירה סופית בשקלים (לא חובה)</summary>
       <form id="rates"></form>
       <div id="settle" class="card"></div>
+      </details>
       <a class="button" id="exportLink" href="#">ייצוא CSV (לשיטס / אקסל)</a>
       <div class="card">
         <h3>חברי הקופה</h3>
