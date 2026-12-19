@@ -287,16 +287,17 @@ function openMulti(sibs, rec) {
   multiExisting = null;
   $("#multi").classList.remove("hidden");
   $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
-  $("#multiBtn").textContent = "ביטול פיצול (משלם אחד)";
-  $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><button type="button" class="mname"><span class="box"></span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</button>
-    <input inputmode="decimal" placeholder="0">
-    <div class="seg small"><button type="button" data-m="card" class="on">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
+  $("#multiBtn").textContent = "ביטול (משלם אחד)";
+  $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}" data-m=""><span class="mname">${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</span>
+    <input inputmode="decimal" placeholder="—">
+    <div class="seg small"><button type="button" data-m="card">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
   const fill = (k, g2, m2) => {
     const r = $("#multiRows").querySelector(`[data-k="${k}"]`);
     if (!r) return;
     const inp = r.querySelector("input");
     inp.value = ((g(inp.value) + g2) / 100).toFixed(2);
     setMRow(r, m2 === "cash" ? "cash" : "card");
+    r.dataset.fixed = "1";
   };
   if (rec) {
     for (const p of paysOf(rec)) fill(p.u, p.g, p.m);
@@ -304,69 +305,85 @@ function openMulti(sibs, rec) {
     // an older bill saved as separate records: load all parts; on save they become one record
     multiExisting = sibs.map((x) => x.id);
     // bill total: from the "חלק מחשבון X" tag (parts may not be recorded yet), at least the sum of the parts
-    const sum = sibs.reduce((s, x) => s + x.amount_grosz, 0);
+    const sum = sibs.reduce((s2, x) => s2 + x.amount_grosz, 0);
     const m = String(sibs[0].description).match(/חלק מחשבון ([\d,.]+)/);
     const tagged = m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
     $("#form").amount.value = (Math.max(sum, tagged) / 100).toFixed(2);
     for (const x of sibs) for (const p of paysOf(x)) fill(p.u, p.g, p.m);
-  } else {
-    const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
-    if (row) { row.querySelector("input").value = $("#form").amount.value; setMRow(row, state.method); }
   }
-  multiSum();
+  // loaded cash parts that are equal stay automatic (they follow changes); unequal ones keep their amounts
+  const cash = [...$("#multiRows").querySelectorAll('.mrow[data-m="cash"]')];
+  const vals = cash.map((r) => g(r.querySelector("input").value));
+  if (vals.length && Math.max(...vals) - Math.min(...vals) <= 1) cash.forEach((r) => (r.dataset.fixed = ""));
+  recalc();
 }
 function closeMulti() {
   multiOn = false;
   multiExisting = null;
   $("#multi").classList.add("hidden");
   $("#methodWrap").classList.toggle("hidden", state.kind === "transfer");
-  $("#multiBtn").textContent = "שילמו כמה אנשים? פיצול החשבון";
+  $("#multiBtn").textContent = "שילמו כמה אנשים / עוד לא ידוע מי שילם";
   $("#multiRows").innerHTML = "";
 }
-function setMRow(row, m) { row.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m)); }
+// row method: "" (did not pay) | card | cash
+function setMRow(row, m) {
+  row.dataset.m = m;
+  row.querySelectorAll("[data-m]").forEach((b) => b.classList.toggle("on", b.dataset.m === m));
+  if (!m) { row.querySelector("input").value = ""; row.dataset.fixed = ""; }
+}
 const g = (v) => Math.round(Number(String(v || "").replace(",", ".")) * 100) || 0;
+// Cash rows that were not typed by hand share what is left after card (and hand-typed) amounts, equally
+function recalc() {
+  if (!multiOn) return;
+  const rows = [...$("#multiRows").querySelectorAll(".mrow")];
+  const auto = rows.filter((r) => r.dataset.m === "cash" && !r.dataset.fixed);
+  const fixedSum = rows.filter((r) => r.dataset.m && !auto.includes(r)).reduce((s2, r) => s2 + g(r.querySelector("input").value), 0);
+  const left = g($("#form").amount.value) - fixedSum;
+  if (auto.length) {
+    const parts = equalSplit(Math.max(0, left), auto.map((r) => r.dataset.k));
+    auto.forEach((r, i) => { r.querySelector("input").value = parts[i].g ? (parts[i].g / 100).toFixed(2) : ""; });
+  }
+  rows.forEach((r) => r.classList.toggle("auto", auto.includes(r)));
+  multiSum();
+}
 function multiParts() {
-  return [...$("#multiRows").querySelectorAll(".mrow")].map((r) => ({ payer: r.dataset.k, grosz: g(r.querySelector("input").value), method: r.querySelector("[data-m].on").dataset.m }))
+  return [...$("#multiRows").querySelectorAll(".mrow")].filter((r) => r.dataset.m)
+    .map((r) => ({ payer: r.dataset.k, grosz: g(r.querySelector("input").value), method: r.dataset.m }))
     .filter((p) => p.grosz > 0);
 }
 function multiSum() {
   if (!multiOn) return;
-  const total = g($("#form").amount.value), done = multiParts().reduce((s, p) => s + p.grosz, 0), left = total - done;
-  $("#multiSum").innerHTML = `סה"כ החשבון ${pln(total, state.currency)} · חולק ${pln(done, state.currency)} · ` +
+  const ps = multiParts(), total = g($("#form").amount.value), done = ps.reduce((s2, p) => s2 + p.grosz, 0), left = total - done;
+  const sumOf = (m) => ps.filter((p) => p.method === m).reduce((s2, p) => s2 + p.grosz, 0);
+  $("#multiSum").innerHTML = `סה"כ ${pln(total, state.currency)} · כרטיס ${pln(sumOf("card"), state.currency)} · מזומן ${pln(sumOf("cash"), state.currency)} · ` +
     (left === 0 ? '<b class="pos">מאוזן ✓</b>' : left > 0 ? `<b class="neg">לא משויך ${pln(left, state.currency)}</b>` : `<b class="neg">עודף ${pln(-left, state.currency)}</b>`);
 }
 $("#multiBtn").addEventListener("click", () => (multiOn ? closeMulti() : openMulti()));
-$("#multiRows").addEventListener("input", multiSum);
+$("#multiRows").addEventListener("input", (e) => {
+  const r = e.target.closest(".mrow");
+  if (!r) return;
+  if (!r.dataset.m) setMRow(r, "card"); // typing an amount = this person paid (card unless chosen otherwise)
+  r.dataset.fixed = e.target.value.trim() ? "1" : ""; // a hand-typed cash amount is kept; cleared = automatic again
+  recalc();
+});
 $("#multiRows").addEventListener("click", (e) => {
   const b = e.target.closest("[data-m]");
-  if (b) return setMRow(b.closest(".mrow"), b.dataset.m);
-  const n = e.target.closest(".mname");
-  if (n) n.closest(".mrow").classList.toggle("sel"); // multi-select
+  if (!b || b.classList.contains("mrow")) return;
+  const r = b.closest(".mrow");
+  if (r.dataset.m === b.dataset.m) setMRow(r, ""); // second tap = did not pay
+  else { setMRow(r, b.dataset.m); if (b.dataset.m === "cash") r.dataset.fixed = ""; }
+  recalc();
 });
-// Bulk actions on the selected rows: e.g. "I paid 121 by card, everyone else split the rest in cash"
 $("#multiTools").addEventListener("click", (e) => {
   const t = e.target.closest("[data-t]")?.dataset.t;
   if (!t) return;
   const rows = [...$("#multiRows").querySelectorAll(".mrow")];
-  const sel = rows.filter((r) => r.classList.contains("sel"));
-  if (t === "allcash") { rows.forEach((r) => { if (r.dataset.k !== ME.key) setMRow(r, "cash"); }); return multiSum(); }
-  if (t === "others") {
-    // everyone except me and the kitty — including rows that already have an amount (re-split of a saved bill)
-    rows.forEach((r) => r.classList.toggle("sel", r.dataset.k !== KITTY && r.dataset.k !== ME.key));
-  } else if (t === "none") rows.forEach((r) => r.classList.remove("sel"));
-  else if (!sel.length) return flash("קודם סמן משתתפים (לחיצה על השם)", true);
-  else if (t === "cash" || t === "card") sel.forEach((r) => setMRow(r, t));
-  else if (t === "eq") {
-    const fixed = rows.filter((r) => !r.classList.contains("sel")).reduce((s, r) => s + g(r.querySelector("input").value), 0);
-    const left = g($("#form").amount.value) - fixed;
-    if (left <= 0) return flash("אין יתרה לחלק — בדוק את הסכום הכולל", true);
-    const base = Math.floor(left / sel.length);
-    let rest = left - base * sel.length;
-    sel.forEach((r) => { const v = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--; r.querySelector("input").value = (v / 100).toFixed(2); });
-  }
-  multiSum();
+  if (t === "allcash") rows.forEach((r) => { if (r.dataset.k !== ME.key && r.dataset.k !== KITTY && r.dataset.m !== "card") { setMRow(r, "cash"); r.dataset.fixed = ""; } });
+  if (t === "none") rows.forEach((r) => setMRow(r, ""));
+  recalc();
 });
-$("#form").amount.addEventListener("input", multiSum);
+$("#form").amount.addEventListener("input", recalc);
+
 function kittyWarn() {
   const el = $("#kittyWarn");
   if (!el) return;
