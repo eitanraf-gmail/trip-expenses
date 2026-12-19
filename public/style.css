@@ -131,3 +131,6 @@ details.cat[open] .cnt { transform:rotate(90deg); display:inline-block; }
 .dchip { padding:5px 10px; border-radius:14px; font-size:13px; border:1px solid; width:auto; background:#fff; }
 .dchip.ok { background:#e7f6ec; border-color:#2e7d32; color:#1b5e20; font-weight:600; }
 .dchip.miss { background:#fdecea; border-color:#b42318; color:#b42318; }
+tr.clk { cursor:pointer; } tr.clk.open td { background:#eef4fb; } .hint-i { color:var(--muted); font-size:13px; }
+tr.mdet td { background:#f7f9fb; font-size:13px; text-align:right; }
+.mb ul { margin:4px 0 8px; padding-inline-start:18px; } .mb li { margin:2px 0; } .mb li.sh { color:var(--muted); }

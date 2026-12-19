@@ -458,6 +458,50 @@ document.addEventListener("click", (ev) => {
   $("#form").amount.focus();
 });
 
+// Breakdown of one member's numbers (tap a name): what they paid, deposited, transferred, and (withShare) their share
+function memberBreakdown(k, curs, withShare) {
+  const out = [];
+  for (const c of curs) {
+    const rows = EXPENSES.filter((e) => e.currency === c).slice().sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
+    const L = [];
+    let paid = 0, dep = 0, sent = 0, recv = 0, share = 0;
+    for (const e of rows) {
+      const where = `${esc(fmtD(e.date))} · ${e.kind === "transfer" ? "" : esc(e.category)}${e.place ? " · " + esc(e.place) : ""}`;
+      if (e.kind === "transfer") {
+        if (e.payer === k && e.to_user === KITTY) { dep += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · הפקדה לקופה · <b>${pln(e.amount_grosz, c)}</b> ${e.method === "cash" ? "מזומן" : "כרטיס"}</li>`); }
+        else if (e.payer === k) { sent += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · העביר/ה ל${esc(nameOf(e.to_user))} · <b>${pln(e.amount_grosz, c)}</b></li>`); }
+        else if (e.to_user === k) { recv += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · קיבל/ה מ${esc(whoName(e.payer))} · <b>−${pln(e.amount_grosz, c)}</b></li>`); }
+        continue;
+      }
+      const ps = paysOf(e), got = ps.reduce((s2, p) => s2 + p.g, 0);
+      for (const p of ps) if (p.u === k) {
+        paid += p.g;
+        L.push(`<li>${where} · שילם/ה <b>${pln(p.g, c)}</b> ${p.m === "cash" ? "מזומן" : "כרטיס"}${ps.length > 1 || leftOf(e) ? ` (מתוך ${pln(e.amount_grosz, c)})` : ""}</li>`);
+      }
+      if (withShare && got) {
+        const all = USERS.map((u) => u.key), sel = String(e.parts || "").split(",").filter((x) => all.includes(x)), part = sel.length ? sel : all;
+        const i = part.indexOf(k);
+        if (i >= 0) { const base = Math.floor(got / part.length), v = base + (i < got - base * part.length ? 1 : 0); share += v; L.push(`<li class="sh">${where} · חלקו/ה <b>${pln(v, c)}</b> (${pln(got, c)} ÷ ${part.length})</li>`); }
+      }
+    }
+    if (!L.length) continue;
+    const sums = [paid && `שילם/ה ${pln(paid, c)}`, dep && `הפקיד/ה ${pln(dep, c)}`, sent && `העביר/ה ${pln(sent, c)}`, recv && `קיבל/ה ${pln(recv, c)}`, withShare && `חלקו/ה ${pln(share, c)}`].filter(Boolean).join(" · ");
+    out.push(`<div class="mb"><b>${SYM[c]}:</b> ${sums}<ul>${L.join("")}</ul></div>`);
+  }
+  return out.join("") || '<div class="sub">אין רשומות.</div>';
+}
+function toggleBreakdown(tr, withShare, curs) {
+  const next = tr.nextElementSibling;
+  if (next?.classList.contains("mdet")) { next.remove(); tr.classList.remove("open"); return; }
+  tr.classList.add("open");
+  tr.insertAdjacentHTML("afterend", `<tr class="mdet"><td colspan="${tr.children.length}">${memberBreakdown(tr.dataset.mem, curs, withShare)}</td></tr>`);
+}
+document.addEventListener("click", (ev) => {
+  const tr = ev.target.closest("tr[data-mem]");
+  if (!tr) return;
+  toggleBreakdown(tr, tr.dataset.share === "1", tr.dataset.curs.split(","));
+});
+
 // Instead of "who pays next": a quiet line with today's spending (per currency)
 function todayLine() {
   const d = now().date, by = {};
@@ -471,11 +515,11 @@ function renderBanner(b) {
   const paid = (c, k) => b.balances[c][k].paid + dep(c, k);
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => paid(c, u.key)));
   const amt = (v) => v ? (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
-  const rows = USERS.map((u) => `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td>${curs.map((c) => `<td>${amt(paid(c, u.key))}</td>`).join("")}</tr>`).join("");
+  const rows = USERS.map((u) => `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${curs.join(",")}"><td>${esc(u.name)} <span class="hint-i">›</span></td>${curs.map((c) => `<td>${amt(paid(c, u.key))}</td>`).join("")}</tr>`).join("");
   const mine = curs.map((c) => paid(c, ME.key) ? pln(paid(c, ME.key), c) : null).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${mine.length ? "שילמת עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
-    ${curs.length ? `<div class="sub">כמה כל אחד שילם (כולל הפקדות לקופה):</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
+    ${curs.length ? `<div class="sub">כמה כל אחד שילם (כולל הפקדות לקופה) — לחיצה על שם מציגה את הפירוט:</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
       <tr class="tot"><td>סה"כ הוצאות</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
     <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
     ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
@@ -785,7 +829,7 @@ async function renderClose() {
     const L = b.balances[c];
     // members: paid = own payments + deposits to the kitty (− payouts received from it)
     const dep = (k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
-    const rows = USERS.map((u) => { const r = L[u.key]; const d = dep(u.key); return `<tr${u.key === ME.key ? ' class="me"' : ""}><td>${esc(u.name)}</td><td>${amt(r.paid)}${d ? `<div class="sub">+ הפקיד ${amt(d)}</div>` : ""}</td><td>${amt(r.consumed)}</td>
+    const rows = USERS.map((u) => { const r = L[u.key]; const d = dep(u.key); return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td><td>${amt(r.paid)}${d ? `<div class="sub">+ הפקיד ${amt(d)}</div>` : ""}</td><td>${amt(r.consumed)}</td>
       <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`; }).join("")
       + (L[KITTY].paid || L[KITTY].received ? `<tr><td>💰 קופה</td><td>${amt(L[KITTY].paid)}</td><td>—</td><td class="${L[KITTY].net ? "neg" : ""}">${L[KITTY].net < 0 ? "נשאר " + amt(L[KITTY].net) : L[KITTY].net > 0 ? "חסר " + amt(L[KITTY].net) : "ריקה"}</td></tr>` : "");
     const debt = ALL.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
