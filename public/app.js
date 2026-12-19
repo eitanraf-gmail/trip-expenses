@@ -47,7 +47,7 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const KITTY = "kitty", NOBODY = "none", EACH = "each", MULTI = "multi"; // EACH (form only): every participant paid their own share
+const KITTY = "kitty", NOBODY = "none", EACH = "each"; // EACH (form only): every participant paid their own share
 // equal shares of `total` among keys (the first ones get the leftover grosz)
 function equalSplit(total, keys) {
   const base = Math.floor(total / keys.length);
@@ -130,7 +130,6 @@ function updateKind() {
   // "from the kitty" is a payer only for an expense
   $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
   $("#payer").querySelector(`[data-payer="${EACH}"]`)?.classList.toggle("hidden", tr || dep);
-  $("#payer").querySelector(`[data-payer="${MULTI}"]`)?.classList.toggle("hidden", tr || dep);
   if ((tr || dep) && (state.payer === KITTY || state.payer === EACH)) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
   if (state.payer === EACH && multiOn) closeMulti();
   renderParts();
@@ -289,7 +288,6 @@ function openMulti(sibs, rec) {
   $("#multi").classList.remove("hidden");
   $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
   $("#multiBtn").textContent = "ביטול (משלם אחד)";
-  if (state.payer !== MULTI) { state.prevPayer = state.payer; state.payer = MULTI; setSeg($("#payer"), "payer", MULTI); }
   $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}" data-m=""><span class="mname">${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</span>
     <input inputmode="decimal" placeholder="—">
     <div class="seg small"><button type="button" data-m="card">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
@@ -302,8 +300,11 @@ function openMulti(sibs, rec) {
     r.dataset.fixed = "1";
   };
   if (rec && rec.pays) {
-    // a bill already split among several payers: load it. A single-payer record opens empty, so it can be re-split.
+    // a bill already split among several payers: load it
     for (const p of paysOf(rec)) fill(p.u, p.g, p.m);
+  } else if (rec) {
+    // a single-payer record: that payer starts as an automatic (cash) share, so tapping more names splits it
+    selRow(rec.payer);
   } else if (sibs && sibs.length > 1) {
     // an older bill saved as separate records: load all parts; on save they become one record
     multiExisting = sibs.map((x) => x.id);
@@ -326,11 +327,24 @@ function closeMulti() {
   $("#multi").classList.add("hidden");
   $("#methodWrap").classList.toggle("hidden", state.kind === "transfer");
   $("#multiBtn").textContent = "שילמו כמה אנשים / עוד לא ידוע מי שילם";
+  // back to one payer: the first one still selected (if any)
+  const first = $("#multiRows").querySelector('.mrow:not([data-m=""])')?.dataset.k;
+  if (first) state.payer = first;
   $("#multiRows").innerHTML = "";
-  if (state.payer === MULTI) {
-    state.payer = state.prevPayer && state.prevPayer !== MULTI && state.prevPayer !== EACH ? state.prevPayer : ME.key;
-    setSeg($("#payer"), "payer", state.payer);
-  }
+  setSeg($("#payer"), "payer", state.payer);
+}
+const mrow = (k) => $("#multiRows").querySelector(`.mrow[data-k="${k}"]`);
+const selRows = () => [...$("#multiRows").querySelectorAll('.mrow:not([data-m=""])')];
+// add a payer to the split: an automatic cash share (equal part of what is left)
+function selRow(k) {
+  const r = mrow(k);
+  if (r && !r.dataset.m) { setMRow(r, "cash"); r.dataset.fixed = ""; }
+}
+// the payer chips show everyone in the split
+function syncChips() {
+  if (!multiOn) return;
+  const on = new Set(selRows().map((r) => r.dataset.k));
+  $("#payer").querySelectorAll("button[data-payer]").forEach((x) => x.classList.toggle("on", on.has(x.dataset.payer)));
 }
 // row method: "" (did not pay) | card | cash
 function setMRow(row, m) {
@@ -352,6 +366,7 @@ function recalc() {
   }
   rows.forEach((r) => r.classList.toggle("auto", auto.includes(r)));
   multiSum();
+  syncChips();
 }
 function multiParts() {
   return [...$("#multiRows").querySelectorAll(".mrow")].filter((r) => r.dataset.m)
@@ -377,18 +392,12 @@ $("#multiRows").addEventListener("click", (e) => {
   const b = e.target.closest("[data-m]");
   if (!b || b.classList.contains("mrow")) return;
   const r = b.closest(".mrow");
-  if (r.dataset.m === b.dataset.m) setMRow(r, ""); // second tap = did not pay
-  else { setMRow(r, b.dataset.m); if (b.dataset.m === "cash") r.dataset.fixed = ""; }
+  if (r.dataset.m === b.dataset.m) return;
+  setMRow(r, b.dataset.m);
+  r.dataset.fixed = b.dataset.m === "card" ? "1" : ""; // card: keeps its amount until typed over; cash: automatic share
   recalc();
 });
-$("#multiTools").addEventListener("click", (e) => {
-  const t = e.target.closest("[data-t]")?.dataset.t;
-  if (!t) return;
-  const rows = [...$("#multiRows").querySelectorAll(".mrow")];
-  if (t === "allcash") rows.forEach((r) => { if (r.dataset.k !== ME.key && r.dataset.k !== KITTY && r.dataset.m !== "card") { setMRow(r, "cash"); r.dataset.fixed = ""; } });
-  if (t === "none") rows.forEach((r) => setMRow(r, ""));
-  recalc();
-});
+$("#multiRows").addEventListener("focusin", (e) => e.target.matches("input") && e.target.select());
 $("#form").amount.addEventListener("input", recalc);
 
 function kittyWarn() {
@@ -401,7 +410,7 @@ function kittyWarn() {
 }
 $("#form").amount.addEventListener("input", kittyWarn);
 $("#form").amount.addEventListener("input", () => state.payer === EACH && renderParts());
-$("#payer").addEventListener("click", () => setTimeout(() => { if (state.payer === MULTI) { if (!multiOn) openMulti(); return; } if (multiOn) closeMulti(); if (state.payer === EACH) { if (multiOn) closeMulti(); if (state.method !== "cash") { state.method = "cash"; setSeg($("#method"), "method", "cash"); } } renderParts(); }));
+$("#payer").addEventListener("click", () => setTimeout(() => { if (state.payer === EACH) { if (multiOn) closeMulti(); if (state.method !== "cash") { state.method = "cash"; setSeg($("#method"), "method", "cash"); } } renderParts(); }));
 $("#method").addEventListener("click", () => setTimeout(renderParts));
 $("#payer").addEventListener("click", () => setTimeout(kittyWarn));
 
@@ -1246,7 +1255,20 @@ function wireOnce() {
   $("#payer").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-payer]");
     if (!b) return;
-    state.payer = b.dataset.payer;
+    const k = b.dataset.payer, member = USERS.some((u) => u.key === k);
+    // an expense can have several payers: tapping more names adds them (equal shares), tapping a selected one removes it
+    if (state.kind === "expense" && member && (multiOn || (state.payer !== k && USERS.some((u) => u.key === state.payer)))) {
+      if (!multiOn) { const first = state.payer; openMulti(); selRow(first); }
+      const r = mrow(k);
+      if (r.dataset.m) setMRow(r, ""); else selRow(k);
+      const left = selRows();
+      if (left.length === 0) selRow(k); // at least one payer
+      else if (left.length === 1 && !left[0].dataset.fixed && !$("#form").id.value) { closeMulti(); updateKind(); return; }
+      recalc();
+      return;
+    }
+    if (multiOn) closeMulti();
+    state.payer = k;
     setSeg($("#payer"), "payer", state.payer);
     updateKind();
   });
@@ -1300,7 +1322,6 @@ async function boot() {
   wireOnce();
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("") +
     `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>` +
-    `<button type="button" data-payer="${MULTI}">🧾 כמה שילמו (כרטיס/מזומן)</button>` +
     `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>`;
   resetForm();
   renderMembers();
