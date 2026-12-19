@@ -624,11 +624,10 @@ function renderBanner(b) {
   // out of pocket for the group: to the kitty + paid directly (card or own cash). Money paid from the kitty is not anyone's again.
   const one = curs.length === 1;
   const sumOf = (c, f) => USERS.reduce((s2, u) => s2 + f(c, u.key), 0);
-  const direct = (c, k) => b.balances[c][k].paid;
-  const cells = (c, k) => one ? `<td>${amt(dep(c, k))}</td><td>${amt(direct(c, k))}</td><td><b>${amt(paid(c, k))}</b></td>` : `<td>${amt(paid(c, k))}</td>`;
+  const cells = (c, k) => `<td>${amt(paid(c, k))}</td>`;
   const rows = USERS.map((u) => `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${curs.join(",")}"><td>${esc(u.name)} <span class="hint-i">›</span></td>${curs.map((c) => cells(c, u.key)).join("")}</tr>`).join("");
-  const head = one ? `<th>לקופה</th><th>שילם ישירות</th><th>סה"כ מכיסו</th>` : curs.map((c) => `<th>${SYM[c]}</th>`).join("");
-  const totRow = curs.map((c) => one ? `<td>${amt(sumOf(c, dep))}</td><td>${amt(sumOf(c, direct))}</td><td><b>${amt(sumOf(c, paid))}</b></td>` : `<td>${amt(sumOf(c, paid))}</td>`).join("");
+  const head = one ? `<th>סה"כ מכיסו</th>` : curs.map((c) => `<th>${SYM[c]}</th>`).join("");
+  const totRow = curs.map((c) => `<td>${amt(sumOf(c, paid))}</td>`).join("");
   const mine = curs.map((c) => paid(c, ME.key) ? pln(paid(c, ME.key), c) : null).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${mine.length ? "הוצאת מכיסך עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
