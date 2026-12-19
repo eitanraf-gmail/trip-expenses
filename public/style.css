@@ -106,3 +106,9 @@ button.mini.on { background:var(--on); color:#fff; border-color:var(--on); }
 button.linkish { background:none; border:none; color:var(--on); text-decoration:underline; padding:8px 0; font-size:15px; width:auto; }
 .mrow { display:grid; grid-template-columns: 1fr 90px auto; gap:6px; align-items:center; padding:4px 0; }
 .mrow input { padding:8px; text-align:center; }
+.mtools { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+.mtools button { padding:6px 10px; font-size:13px; border-radius:8px; border:1px solid var(--line); background:#fff; width:auto; }
+.mrow .mname { display:flex; align-items:center; gap:6px; background:none; border:none; padding:6px 0; font-size:15px; text-align:right; width:auto; }
+.mrow .box { width:18px; height:18px; border:2px solid var(--line); border-radius:4px; flex:none; }
+.mrow.sel .box { background:var(--on); border-color:var(--on); }
+.mrow.sel .box::after { content:"✓"; color:#fff; font-size:13px; display:block; text-align:center; line-height:14px; }

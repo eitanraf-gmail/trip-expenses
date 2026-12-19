@@ -194,7 +194,7 @@ function openMulti() {
   $("#multi").classList.remove("hidden");
   $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
   $("#multiBtn").textContent = "ביטול פיצול (משלם אחד)";
-  $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</span>
+  $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}"><button type="button" class="mname"><span class="box"></span>${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</button>
     <input inputmode="decimal" placeholder="0">
     <div class="seg small"><button type="button" data-m="card" class="on">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
   const row = $("#multiRows").querySelector(`[data-k="${state.payer}"]`);
@@ -222,7 +222,34 @@ function multiSum() {
 }
 $("#multiBtn").addEventListener("click", () => (multiOn ? closeMulti() : openMulti()));
 $("#multiRows").addEventListener("input", multiSum);
-$("#multiRows").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b) setMRow(b.closest(".mrow"), b.dataset.m); });
+$("#multiRows").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-m]");
+  if (b) return setMRow(b.closest(".mrow"), b.dataset.m);
+  const n = e.target.closest(".mname");
+  if (n) n.closest(".mrow").classList.toggle("sel"); // multi-select
+});
+// Bulk actions on the selected rows: e.g. "I paid 121 by card, everyone else split the rest in cash"
+$("#multiTools").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-t]")?.dataset.t;
+  if (!t) return;
+  const rows = [...$("#multiRows").querySelectorAll(".mrow")];
+  const sel = rows.filter((r) => r.classList.contains("sel"));
+  if (t === "others") {
+    // everyone except rows that already have an amount and the kitty
+    rows.forEach((r) => r.classList.toggle("sel", r.dataset.k !== KITTY && !g(r.querySelector("input").value)));
+  } else if (t === "none") rows.forEach((r) => r.classList.remove("sel"));
+  else if (!sel.length) return flash("קודם סמן משתתפים (לחיצה על השם)", true);
+  else if (t === "cash" || t === "card") sel.forEach((r) => setMRow(r, t));
+  else if (t === "eq") {
+    const fixed = rows.filter((r) => !r.classList.contains("sel")).reduce((s, r) => s + g(r.querySelector("input").value), 0);
+    const left = g($("#form").amount.value) - fixed;
+    if (left <= 0) return flash("אין יתרה לחלק — בדוק את הסכום הכולל", true);
+    const base = Math.floor(left / sel.length);
+    let rest = left - base * sel.length;
+    sel.forEach((r) => { const v = base + (rest > 0 ? 1 : 0); if (rest > 0) rest--; r.querySelector("input").value = (v / 100).toFixed(2); });
+  }
+  multiSum();
+});
 $("#form").amount.addEventListener("input", multiSum);
 
 $("#form").addEventListener("submit", async (ev) => {
