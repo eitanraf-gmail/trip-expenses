@@ -424,6 +424,13 @@ function flash(t, err) {
 // ---------- banner ----------
 // Signed net in one currency: + the group owes this person, − this person owes the group.
 const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g), cur);
+// Instead of "who pays next": a quiet line with today's spending (per currency)
+function todayLine() {
+  const d = now().date, by = {};
+  for (const e of EXPENSES) if (e.kind !== "transfer" && e.date === d) by[e.currency] = (by[e.currency] || 0) + e.amount_grosz;
+  const parts = Object.entries(by).map(([c, v]) => pln(v, c));
+  return parts.length ? `<div class="sub">היום הוצאנו: <b>${parts.join(" · ")}</b></div>` : "";
+}
 function renderBanner(b) {
   // paid = own payments + deposits to the shared kitty
   const dep = (c, k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
@@ -441,7 +448,7 @@ function renderBanner(b) {
       ? `<div class="next">⚠️ חריגה בקופה המשותפת: <b>${pln(-k, c)}</b> — צריך להשלים (לשונית "איזון" ← "איזון הקופה")</div>`
       : `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(k, c)}</b></div>`; }).join("")}
     ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} בהוצאות עוד לא שויכו למשלם (עריכה ← "שילמו כמה אנשים")</div>`).join("")}
-    ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
+    ${todayLine()}`;
 }
 
 // ---------- list ----------
