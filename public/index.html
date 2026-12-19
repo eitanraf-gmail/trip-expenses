@@ -17,6 +17,7 @@
   <header>
     <div class="title">קופה קבוצתית<span id="potName"></span></div>
     <div class="who"><select id="potSel" class="hidden" aria-label="בחירת קופה"></select> <button type="button" id="who" class="who-btn" title="שינוי השם שלי"></button>
+      <button type="button" id="ctlBtn" class="who-btn" title="יומן פעולות, רשומות שנמחקו, ניהול">בקרה</button>
       <a id="logout" class="logout" href="/cdn-cgi/access/logout">יציאה</a></div>
   </header>
 
@@ -26,12 +27,9 @@
   <div id="app" class="hidden">
   <nav class="tabs" role="tablist">
     <button data-tab="add" class="active">הוספה</button>
-    <button data-tab="daily">יומי</button>
     <button data-tab="list">רשימה</button>
-    <button data-tab="cost">קטגוריות</button>
+    <button data-tab="daily">קופה</button>
     <button data-tab="close">איזון</button>
-    <button data-tab="log">בקרה</button>
-    <button data-tab="receipts">קבלות</button>
   </nav>
   <section id="banner" class="banner" aria-live="polite"></section>
   <button type="button" id="dayBtn" class="daybtn" aria-label="תיעוד לפי יום"></button>
@@ -135,6 +133,7 @@
     <section id="tab-daily" class="tab">
       <label class="daypick"><span>יום</span><input type="date" id="dayPick"></label>
       <div id="dayToday" class="card"></div>
+      <div id="kittyBox"></div>
       <div id="dayView"></div>
       <h3>כל הימים</h3>
       <div id="days"></div>
@@ -142,19 +141,20 @@
 
     <!-- LIST -->
     <section id="tab-list" class="tab">
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">לפי קטגוריה</button><button type="button" data-sub="receipts">קבלות</button></div>
       <div id="items"></div>
     </section>
 
     <!-- COST -->
     <section id="tab-cost" class="tab">
-      <p class="hint">על מה הוצאנו: סה"כ הקבוצה לפי קטגוריה ותת-סוג, ומי שילם. בלי חלוקה — החלוקה רק בלשונית "איזון".</p>
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">לפי קטגוריה</button><button type="button" data-sub="receipts">קבלות</button></div>
       <div id="cost"></div>
     </section>
 
     <!-- CLOSE -->
     <!-- RECEIPTS -->
     <section id="tab-receipts" class="tab">
-      <p class="hint">כל הקבלות והקבצים שצורפו להוצאות. PDF נפתח בתצוגה כאן או בלשונית חדשה.</p>
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">לפי קטגוריה</button><button type="button" data-sub="receipts">קבלות</button></div>
       <div id="receipts"></div>
     </section>
 

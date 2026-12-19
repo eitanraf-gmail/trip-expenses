@@ -97,7 +97,10 @@ document.querySelectorAll(".tabs button").forEach((b) =>
   b.addEventListener("click", () => showTab(b.dataset.tab))
 );
 function showTab(t) {
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+  // 4 main tabs; "by category" and "receipts" are views of the list, "בקרה" opens from the header
+  const main = { cost: "list", receipts: "list" }[t] || t;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
+  document.querySelectorAll(".subnav button").forEach((b) => b.classList.toggle("on", b.dataset.sub === t));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + t));
   $("#banner").classList.toggle("hidden", t !== "add");
   if (t === "daily") renderDaily();
@@ -745,6 +748,7 @@ async function renderDaily() {
   if (!$("#dayPick").value) $("#dayPick").value = now().date;
   renderDayView(days);
   $("#dayToday").innerHTML = todayLine() + depositsToday();
+  $("#kittyBox").innerHTML = kittyCard();
   if (!days.length) return ($("#days").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   $("#days").innerHTML = days.slice().reverse().map((d) => {
     const c = d.currency;
@@ -1003,7 +1007,7 @@ async function renderClose() {
       ${contribCard(b, c, true)}
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
-  $("#balanceByCur").innerHTML = depositsToday() + kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
+  $("#balanceByCur").innerHTML = (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
   // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
     ${used("PLN") || b.rate ? `<label><span>שער מוסכם: ₪ לזלוטי אחד</span><input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>` : ""}
@@ -1059,9 +1063,9 @@ function kittyCard() {
 async function kittyAll(cur, eachMajor, why) {
   const n = now();
   for (const u of USERS) await api(P("/expenses"), { method: "POST", body: { kind: "transfer", currency: cur, amount: eachMajor, payer: u.key, to_user: KITTY, method: "cash", date: n.date, time: n.time, description: why } });
-  await refresh(); renderClose();
+  await refresh(); renderClose(); if ($("#tab-daily").classList.contains("active")) renderDaily();
 }
-$("#balanceByCur").addEventListener("click", async (ev) => {
+document.addEventListener("click", async (ev) => {
   const f = ev.target.closest("[data-kfill]"), d = ev.target.closest("[data-kdaily]");
   if (f) {
     if (!confirm(`לרשום שכל ${USERS.length} החברים הוסיפו ${f.dataset.each} ${SYM[f.dataset.kfill]} לקופה (מזומן)?`)) return;
@@ -1434,3 +1438,6 @@ function moreSum() {
   el.textContent = [d, ps, f.receipt_key.value && "🧾 קבלה", f.description.value && "תיאור"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
+
+document.addEventListener("click", (ev) => { const b = ev.target.closest(".subnav [data-sub]"); if (b) showTab(b.dataset.sub); });
+$("#ctlBtn").addEventListener("click", () => showTab("log"));
