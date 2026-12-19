@@ -152,3 +152,4 @@ details.more { margin:12px 0; border:1px solid var(--line); border-radius:10px; 
 details.more summary { cursor:pointer; font-weight:600; padding:6px 0; }
 details.more summary #moreSum { font-weight:400; color:var(--muted); }
 #form fieldset { margin:8px 0; }
+#dayBtn { display:none; } /* the daily tab does the same */

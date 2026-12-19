@@ -99,6 +99,7 @@ document.querySelectorAll(".tabs button").forEach((b) =>
 function showTab(t) {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + t));
+  $("#banner").classList.toggle("hidden", t !== "add");
   if (t === "daily") renderDaily();
   if (t === "close") renderClose();
   if (t === "cost") renderCost();
@@ -635,15 +636,14 @@ function renderBanner(b) {
   const mine = curs.map((c) => paid(c, ME.key) ? pln(paid(c, ME.key), c) : null).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${mine.length ? "הוצאת מכיסך עד עכשיו: " + mine.join(" · ") : "עוד לא רשמת תשלומים"}</div>
-    ${curs.length ? `<div class="sub">כמה כל אחד הוציא מכיסו לטובת הכלל: מזומן/כרטיס לקופה + תשלום ישיר על הוצאה של הקבוצה. תשלום מהקופה לא נספר שוב. לחיצה על שם = פירוט.</div><table class="nets"><tr><th></th>${head}</tr>${rows}
+    ${curs.length ? `<div class="sub">כמה כל אחד שם מכיסו (לקופה או ישירות). לחיצה על שם = פירוט.</div><table class="nets"><tr><th></th>${head}</tr>${rows}
       <tr class="tot"><td>סה"כ</td>${totRow}</tr></table>
-    <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
+` : '<div class="sub">אין עדיין תשלומים.</div>'}
     ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
-      ? `<div class="next">⚠️ חריגה בקופה המשותפת: <b>${pln(-k, c)}</b> — צריך להשלים (לשונית "איזון" ← "איזון הקופה")</div>`
-      : `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(k, c)}</b></div>`; }).join("")}
-    ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} בהוצאות עוד לא שויכו למשלם (עריכה ← "שילמו כמה אנשים")</div>`).join("")}
-    ${todayLine()}
-    ${depositsToday()}`;
+      ? `<div class="next">💰 חסר בקופה <b>${pln(-k, c)}</b></div>`
+      : `<div class="sub">💰 בקופה: <b>${pln(k, c)}</b></div>`; }).join("")}
+    ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} עוד בלי משלם</div>`).join("")}
+`;
 }
 
 // ---------- list ----------
@@ -744,6 +744,7 @@ async function renderDaily() {
   window.__days = days;
   if (!$("#dayPick").value) $("#dayPick").value = now().date;
   renderDayView(days);
+  $("#dayToday").innerHTML = todayLine() + depositsToday();
   if (!days.length) return ($("#days").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   $("#days").innerHTML = days.slice().reverse().map((d) => {
     const c = d.currency;
@@ -1333,6 +1334,7 @@ async function refresh() {
   renderCategories();
   renderBanner(bal);
   renderList();
+  if ($("#tab-daily").classList.contains("active")) $("#dayToday").innerHTML = todayLine() + depositsToday();
   if (!$("#version").textContent) renderVersion();
 }
 
