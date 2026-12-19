@@ -47,7 +47,7 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const KITTY = "kitty", NOBODY = "none", EACH = "each"; // EACH (form only): every participant paid their own share
+const KITTY = "kitty", NOBODY = "none", EACH = "each", MULTI = "multi"; // EACH (form only): every participant paid their own share
 // equal shares of `total` among keys (the first ones get the leftover grosz)
 function equalSplit(total, keys) {
   const base = Math.floor(total / keys.length);
@@ -130,6 +130,7 @@ function updateKind() {
   // "from the kitty" is a payer only for an expense
   $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
   $("#payer").querySelector(`[data-payer="${EACH}"]`)?.classList.toggle("hidden", tr || dep);
+  $("#payer").querySelector(`[data-payer="${MULTI}"]`)?.classList.toggle("hidden", tr || dep);
   if ((tr || dep) && (state.payer === KITTY || state.payer === EACH)) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
   if (state.payer === EACH && multiOn) closeMulti();
   renderParts();
@@ -288,6 +289,7 @@ function openMulti(sibs, rec) {
   $("#multi").classList.remove("hidden");
   $("#methodWrap").classList.add("hidden"); // each payer has its own cash/card
   $("#multiBtn").textContent = "ביטול (משלם אחד)";
+  if (state.payer !== MULTI) { state.prevPayer = state.payer; state.payer = MULTI; setSeg($("#payer"), "payer", MULTI); }
   $("#multiRows").innerHTML = multiKeys().map((k) => `<div class="mrow" data-k="${esc(k)}" data-m=""><span class="mname">${k === KITTY ? "💰 מהקופה" : esc(nameOf(k))}</span>
     <input inputmode="decimal" placeholder="—">
     <div class="seg small"><button type="button" data-m="card">כרטיס</button><button type="button" data-m="cash">מזומן</button></div></div>`).join("");
@@ -325,6 +327,10 @@ function closeMulti() {
   $("#methodWrap").classList.toggle("hidden", state.kind === "transfer");
   $("#multiBtn").textContent = "שילמו כמה אנשים / עוד לא ידוע מי שילם";
   $("#multiRows").innerHTML = "";
+  if (state.payer === MULTI) {
+    state.payer = state.prevPayer && state.prevPayer !== MULTI && state.prevPayer !== EACH ? state.prevPayer : ME.key;
+    setSeg($("#payer"), "payer", state.payer);
+  }
 }
 // row method: "" (did not pay) | card | cash
 function setMRow(row, m) {
@@ -395,7 +401,7 @@ function kittyWarn() {
 }
 $("#form").amount.addEventListener("input", kittyWarn);
 $("#form").amount.addEventListener("input", () => state.payer === EACH && renderParts());
-$("#payer").addEventListener("click", () => setTimeout(() => { if (state.payer === EACH) { if (multiOn) closeMulti(); if (state.method !== "cash") { state.method = "cash"; setSeg($("#method"), "method", "cash"); } } renderParts(); }));
+$("#payer").addEventListener("click", () => setTimeout(() => { if (state.payer === MULTI) { if (!multiOn) openMulti(); return; } if (multiOn) closeMulti(); if (state.payer === EACH) { if (multiOn) closeMulti(); if (state.method !== "cash") { state.method = "cash"; setSeg($("#method"), "method", "cash"); } } renderParts(); }));
 $("#method").addEventListener("click", () => setTimeout(renderParts));
 $("#payer").addEventListener("click", () => setTimeout(kittyWarn));
 
@@ -429,6 +435,7 @@ $("#form").addEventListener("submit", async (ev) => {
     if (!total) return flash("חסר סכום", true);
     if (done > total) return flash("סכום התשלומים גדול מסכום ההוצאה", true);
     body.pays = parts.map((p) => ({ u: p.payer, amount: (p.grosz / 100).toFixed(2), method: p.method }));
+    body.payer = parts[0]?.payer || NOBODY;
     body.description = body.description.replace(BILL_TAG, "").trim();
     const legacy = multiExisting || [];
     // one receipt for the whole bill: a new photo, or the one already on it / on any of its older parts
@@ -1293,6 +1300,7 @@ async function boot() {
   wireOnce();
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("") +
     `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>` +
+    `<button type="button" data-payer="${MULTI}">🧾 כמה שילמו (כרטיס/מזומן)</button>` +
     `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>`;
   resetForm();
   renderMembers();

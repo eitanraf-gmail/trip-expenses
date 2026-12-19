@@ -135,3 +135,4 @@ tr.clk { cursor:pointer; } tr.clk.open td { background:#eef4fb; } .hint-i { colo
 tr.mdet td { background:#f7f9fb; font-size:13px; text-align:right; }
 .mb ul { margin:4px 0 8px; padding-inline-start:18px; } .mb li { margin:2px 0; } .mb li.sh { color:var(--muted); }
 .mrow.auto input { background:#eef7ee; color:#1b5e20; } .mrow .mname { padding:6px 0; font-size:15px; }
+#multiBtn { display:none; } /* replaced by the "כמה שילמו" payer chip */
