@@ -880,6 +880,30 @@ $("#receipts").addEventListener("click", async (ev) => {
 
 // ---------- cost report ----------
 // Group spending by category and sub-type, per currency (who paid is in "רשימה"; no split here).
+// Contributions: a deposit to the kitty and a payment for the group (card or cash) both count as "הפקיד".
+// balance per member = everything they put in − their share of what the group spent
+function contribCard(bal, c, bodyOnly = false) {
+  const L = bal.balances[c];
+  const dep = (k, m) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k && (!m || (e.method === "cash" ? "cash" : "card") === m)).reduce((s2, e) => s2 + e.amount_grosz, 0);
+  const tot = { dep: 0, paid: 0, all: 0, share: 0, net: 0, x: 0 };
+  const xf = (k) => L[k].sent - dep(k) - L[k].received; // settling transfers between members / payouts from the kitty
+  const anyX = USERS.some((u) => xf(u.key));
+  const amt = (v) => (Math.abs(v) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rows = USERS.map((u) => {
+    const r2 = L[u.key], d = dep(u.key), all = d + r2.paid;
+    tot.dep += d; tot.paid += r2.paid; tot.all += all; tot.share += r2.consumed; tot.net += r2.net; tot.x += xf(u.key);
+    return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td>
+      <td>${amt(d)}</td><td>${amt(r2.paid)}</td><td><b>${amt(all)}</b></td><td>${amt(r2.consumed)}</td>${anyX ? `<td>${xf(u.key) ? (xf(u.key) > 0 ? "+" : "−") + amt(xf(u.key)) : "—"}</td>` : ""}
+      <td class="${r2.net > 0 ? "pos" : r2.net < 0 ? "neg" : ""}">${r2.net > 0 ? "מגיע " + amt(r2.net) : r2.net < 0 ? "חסר " + amt(r2.net) : "מאוזן ✓"}</td></tr>`;
+  }).join("");
+  const kLeft = -L[KITTY].net;
+  const body = `<div class="sub">כל מה שמישהו שם בשביל הקבוצה נחשב הפקדה: מזומן לקופה, וגם תשלום בכרטיס (או מזומן) על הוצאה של הקבוצה. "חלק" = כמה מההוצאות שייך לו. יתרה = הפקיד − חלק.</div>
+    <table class="nets"><tr><th></th><th>לקופה</th><th>שילם על הקבוצה</th><th>סה"כ הפקיד</th><th>חלק</th>${anyX ? "<th>העברות ביניהם</th>" : ""}<th>יתרה</th></tr>${rows}
+    <tr class="tot"><td>סה"כ</td><td>${amt(tot.dep)}</td><td>${amt(tot.paid)}</td><td>${amt(tot.all)}</td><td>${amt(tot.share)}</td>${anyX ? `<td>${amt(tot.x)}</td>` : ""}<td>${amt(tot.net)}</td></tr></table>
+    <div class="recon">סה"כ הפקיד ${amt(tot.all)} − סה"כ הוצאות ${amt(tot.share)} = ${kLeft >= 0 ? `נשאר בקופה ${amt(kLeft)}` : `חריגה ${amt(kLeft)}`}
+    ${Math.abs(tot.net - kLeft) <= 1 ? "✓" : '<b class="neg">✗ לא תואם</b>'}<br>מאוזן = כל אחד הפקיד בדיוק את החלק שלו. "חסר" = צריך להפקיד עוד, "מגיע" = הפקיד יותר.</div>`;
+  return bodyOnly ? body : `<div class="card"><h3>💰 הפקדות · ${SYM[c]}</h3>${body}</div>`;
+}
 async function renderCost() {
   const by = {};
   for (const e of EXPENSES) {
@@ -899,7 +923,9 @@ async function renderCost() {
     ${payDetail(e) ? `<div class="sub">${payDetail(e)}</div>` : ""}
     ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
     <div class="cbtns">${canEdit(e) ? '<button type="button" data-cact="split">פיצול</button>' : ""}${recBtns(e)}</div></div>`;
-  $("#cost").innerHTML = curs.length ? curs.map((cur) => {
+  const bal = await api(P("/balance"));
+  const dcurs = ["PLN", "EUR", "USD", "ILS"].filter((c) => EXPENSES.some((e) => e.currency === c));
+  $("#cost").innerHTML = dcurs.map((c) => contribCard(bal, c)).join("") + (curs.length ? curs.map((cur) => {
     const c = by[cur];
     return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
       `<details class="cat"><summary><b>${esc(cat)}</b><b>${pln(k.total, cur)}</b><span class="cnt">${k.rows.length} ›</span></summary>
@@ -907,7 +933,7 @@ async function renderCost() {
         <div class="sub">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${esc(whoName(p2))} ${pln(v, cur)}`).join(" · ")}${k.left ? ` · <b class="neg">לא משויך ${pln(k.left, cur)}</b>` : ""}</div>
         ${k.rows.slice().sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map((e) => line(e, cur)).join("")}
       </details>`).join("")}</div>`;
-  }).join("") : '<p class="hint">אין עדיין הוצאות.</p>';
+  }).join("") : '<p class="hint">אין עדיין הוצאות.</p>');
 }
 
 // edit / split straight from the category view (opens the form in the "הוספה" tab)
@@ -963,9 +989,7 @@ async function renderClose() {
       debt[i].v -= a; cred[j].v -= a; if (!debt[i].v) i++; if (!cred[j].v) j++;
     }
     return `<div class="card"><h3>${SYM[c]} · סה"כ ${pln(b.totals[c] || 0, c)}</h3>
-      <div class="sub">הפקיד = לקופה · שילם = מכיסו ישירות · חלק = חלקו בכל ההוצאות שהשתתף בהן (גם מהקופה) · יתרה = הפקיד + שילם − חלק. לחיצה על שם = פירוט.</div>
-      ${b.unassigned?.[c] ? `<div class="next">⚠️ ${pln(b.unassigned[c], c)} עוד לא שויכו למשלם — לא נכללים באיזון עד שישויכו.</div>` : ""}
-      <table class="nets"><tr><th></th><th>הפקיד</th><th>שילם</th>${anyX ? "<th>העברות</th>" : ""}<th>חלק</th><th>יתרה</th></tr>${rows}</table>${check}
+      ${contribCard(b, c, true)}
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
   $("#balanceByCur").innerHTML = depositsToday() + kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
