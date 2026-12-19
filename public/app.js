@@ -281,6 +281,14 @@ function billParts(e) {
   if (e.kind !== "expense" || !String(e.description || "").includes("חלק מחשבון")) return [e];
   return EXPENSES.filter((x) => x.kind === "expense" && x.date === e.date && x.currency === e.currency && x.place === e.place && x.description === e.description);
 }
+// A single-payer record that is already counted inside a multi-payer bill (same day, place, payer and amount) = a duplicate
+const normPlace = (x) => String(x || "").trim().toLowerCase();
+function dupOf(e) {
+  if (e.kind !== "expense" || paysOf(e).length !== 1 || leftOf(e)) return null;
+  return EXPENSES.find((x) => x.id !== e.id && x.kind === "expense" && x.date === e.date && x.currency === e.currency &&
+    normPlace(x.place) === normPlace(e.place) && (paysOf(x).length > 1 || leftOf(x) > 0) &&
+    paysOf(x).some((p) => p.u === e.payer && p.g === e.amount_grosz)) || null;
+}
 let multiExisting = null; // ids of the separate records of an older split bill (merged into one on save)
 function openMulti(sibs, rec) {
   multiOn = true;
@@ -464,6 +472,13 @@ $("#form").addEventListener("submit", async (ev) => {
       btn.disabled = false;
       await refresh();
     }
+    // separate records already counted inside this bill (e.g. someone's own card part recorded earlier): offer to remove them
+    const dups = EXPENSES.filter((x) => { const d = dupOf(x); return d && d.date === body.date && normPlace(d.place) === normPlace(body.place); });
+    if (dups.length && confirm(`נמצאו ${dups.length} רשומות נפרדות שכבר כלולות בחשבון הזה (${dups.map((x) => nameOf(x.payer) + " " + pln(x.amount_grosz, x.currency)).join(", ")}) — הן נספרות פעמיים. למחוק אותן?`)) {
+      for (const x of dups) await api(P("/expenses/" + x.id), { method: "DELETE" });
+      flash("הכפילויות נמחקו ✓ (אפשר לשחזר בלשונית בקרה)");
+      await refresh();
+    }
     return;
   }
   btn.disabled = true;
@@ -543,7 +558,7 @@ function memberBreakdown(k, curs, withShare) {
       const ps = paysOf(e), got = ps.reduce((s2, p) => s2 + p.g, 0);
       for (const p of ps) if (p.u === k) {
         paid += p.g;
-        L.push(`<li>${where} · שילם/ה <b>${pln(p.g, c)}</b> ${p.m === "cash" ? "מזומן" : "כרטיס"}${ps.length > 1 || leftOf(e) ? ` (מתוך ${pln(e.amount_grosz, c)})` : ""}</li>`);
+        L.push(`<li>${where} · שילם/ה <b>${pln(p.g, c)}</b> ${p.m === "cash" ? "מזומן" : "כרטיס"}${ps.length > 1 || leftOf(e) ? ` (מתוך ${pln(e.amount_grosz, c)})` : ""}${dupOf(e) ? ' <b class="neg">⚠️ כפול — כבר בחשבון</b>' : ""}</li>`);
       }
       if (withShare && got) {
         const all = USERS.map((u) => u.key), sel = String(e.parts || "").split(",").filter((x) => all.includes(x)), part = sel.length ? sel : all;
@@ -632,6 +647,7 @@ function renderList() {
     html += `<div class="item" data-id="${e.id}">
       <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(whoPaid(e))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}</div>
       ${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
+      ${dupOf(e) ? `<div class="l2 neg">⚠️ כפילות: הסכום הזה כבר כלול בחשבון ${pln(dupOf(e).amount_grosz, e.currency)} באותו יום ומקום — נספר פעמיים. מחק רשומה זו.</div>` : ""}
       <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
       ${btns(e)}
     </div>`;
