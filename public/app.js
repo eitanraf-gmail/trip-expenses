@@ -1334,8 +1334,9 @@ function wireOnce() {
   $("#payer").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-payer]");
     if (!b) return;
-    const k = b.dataset.payer, member = USERS.some((u) => u.key === k);
-    // an expense can have several payers: tapping more names adds them (equal shares), tapping a selected one removes it
+    const k = b.dataset.payer, member = USERS.some((u) => u.key === k) || k === KITTY;
+    // an expense can have several payers: tapping more names adds them (equal shares), tapping a selected one removes it.
+    // The kitty can be one of them (e.g. I paid my part by card, the rest in cash from the kitty).
     if (state.kind === "expense" && member && (multiOn || (state.payer !== k && USERS.some((u) => u.key === state.payer)))) {
       if (!multiOn) { const first = state.payer; openMulti(); selRow(first); }
       const r = mrow(k);
