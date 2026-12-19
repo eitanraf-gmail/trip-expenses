@@ -308,6 +308,9 @@ $("#form").addEventListener("submit", async (ev) => {
     const base = body.description.replace(BILL_TAG, "").trim();
     const desc = (base ? base + " · " : "") + tag;
     const existing = multiExisting;
+    // one receipt for the whole bill: a new photo, or the one already on any of its parts
+    const ids = [f.id.value, ...Object.values(existing || {})].map(Number).filter(Boolean);
+    body.receipt_key = body.receipt_key || EXPENSES.find((x) => ids.includes(x.id) && x.receipt_key)?.receipt_key || null;
     const first = parts.find((p) => p.payer === state.payer) || parts[0];
     btn.disabled = true;
     let saved = 0;
@@ -593,7 +596,14 @@ $("#receipts").addEventListener("click", async (ev) => {
   if (a) {
     const id = $(`[data-attach-for="${CSS.escape(a.dataset.attach)}"]`).value;
     if (!id) return alert("בחר רשומה");
-    try { await api(P("/receipts/attach"), { method: "POST", body: { key: a.dataset.attach, expense_id: id } }); await refresh(); renderReceipts(); }
+    // a part of a split bill: attach the receipt to every part of that bill
+    const e0 = EXPENSES.find((x) => x.id === Number(id));
+    const targets = e0 ? billParts(e0).map((x) => x.id) : [Number(id)];
+    try {
+      for (const t of targets) await api(P("/receipts/attach"), { method: "POST", body: { key: a.dataset.attach, expense_id: t } });
+      if (targets.length > 1) alert(`הקבלה שויכה לכל ${targets.length} חלקי החשבון`);
+      await refresh(); renderReceipts();
+    }
     catch (e) { alert(e.message); }
     return;
   }
