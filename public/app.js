@@ -937,9 +937,23 @@ async function renderClose() {
     const L = b.balances[c];
     // members: paid = own payments + deposits to the kitty (− payouts received from it)
     const dep = (k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
-    const rows = USERS.map((u) => { const r = L[u.key]; const d = dep(u.key); return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td><td>${amt(r.paid)}${d ? `<div class="sub">+ הפקיד ${amt(d)}</div>` : ""}</td><td>${amt(r.consumed)}</td>
-      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`; }).join("")
-      + (L[KITTY].paid || L[KITTY].received ? `<tr><td>💰 קופה</td><td>${amt(L[KITTY].paid)}</td><td>—</td><td class="${L[KITTY].net ? "neg" : ""}">${L[KITTY].net < 0 ? "נשאר " + amt(L[KITTY].net) : L[KITTY].net > 0 ? "חסר " + amt(L[KITTY].net) : "ריקה"}</td></tr>` : "");
+    // one clear line per member: deposited to the kitty + paid directly = gave; minus their share = balance
+    const xfer = (k) => L[k].sent - dep(k) - L[k].received; // transfers between members (not deposits)
+    const anyX = USERS.some((u) => xfer(u.key));
+    const tot = { dep: 0, paid: 0, share: 0, net: 0, x: 0 };
+    const rows = USERS.map((u) => {
+      const r = L[u.key], d = dep(u.key), x = xfer(u.key);
+      tot.dep += d; tot.paid += r.paid; tot.share += r.consumed; tot.net += r.net; tot.x += x;
+      return `<tr class="clk${u.key === ME.key ? " me" : ""}" data-mem="${esc(u.key)}" data-curs="${c}" data-share="1"><td>${esc(u.name)} <span class="hint-i">›</span></td>
+      <td>${amt(d)}</td><td>${amt(r.paid)}</td>${anyX ? `<td>${x ? (x > 0 ? "+" : "−") + amt(x) : "—"}</td>` : ""}<td>${amt(r.consumed)}</td>
+      <td class="${r.net > 0 ? "pos" : r.net < 0 ? "neg" : ""}">${r.net > 0 ? "מגיע " + amt(r.net) : r.net < 0 ? "חייב " + amt(r.net) : "מאוזן"}</td></tr>`;
+    }).join("") + `<tr class="tot"><td>סה"כ</td><td>${amt(tot.dep)}</td><td>${amt(tot.paid)}</td>${anyX ? `<td>${amt(tot.x)}</td>` : ""}<td>${amt(tot.share)}</td><td>${amt(tot.net)}</td></tr>`;
+    // the check: everything given = everything spent + what is still in the kitty
+    const K = L[KITTY], kSpent = K.paid, kOut = K.sent, kLeft = -K.net;
+    const check = `<div class="recon">
+      <div>💰 קופה: הופקד <b>${amt(tot.dep)}</b> − הוצאות מהקופה <b>${amt(kSpent)}</b>${kOut ? ` − הוחזר <b>${amt(kOut)}</b>` : ""} = ${kLeft >= 0 ? `נשאר בקופה <b>${amt(kLeft)}</b>` : `<b class="neg">חריגה ${amt(kLeft)}</b>`}</div>
+      <div>🧾 הוצאות: ${pln(b.totals[c] || 0, c)} = שולם ישירות <b>${amt(tot.paid)}</b> + מהקופה <b>${amt(kSpent)}</b>${b.unassigned?.[c] ? ` + לא משויך <b>${amt(b.unassigned[c])}</b>` : ""}</div>
+      <div>⚖️ סכום היתרות = ${amt(tot.net)} = ${kLeft >= 0 ? "מה שנשאר בקופה (חוזר לחברים בסגירה)" : "החריגה שצריך להשלים"} ${Math.abs(tot.net - kLeft) <= 1 ? "✓" : '<b class="neg">✗ לא תואם</b>'}</div></div>`;
     const debt = ALL.map((u) => ({ k: u.key, v: -L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
     const cred = ALL.map((u) => ({ k: u.key, v: L[u.key].net })).filter((x) => x.v > 0).sort((x, y) => y.v - x.v);
     const tr = []; let i = 0, j = 0;
@@ -949,9 +963,9 @@ async function renderClose() {
       debt[i].v -= a; cred[j].v -= a; if (!debt[i].v) i++; if (!cred[j].v) j++;
     }
     return `<div class="card"><h3>${SYM[c]} · סה"כ ${pln(b.totals[c] || 0, c)}</h3>
-      <div class="sub">"חלק" = החלק של כל אחד בהוצאות שהשתתף בהן (ברירת מחדל: כולם, שווה בשווה).</div>
+      <div class="sub">הפקיד = לקופה · שילם = מכיסו ישירות · חלק = חלקו בכל ההוצאות שהשתתף בהן (גם מהקופה) · יתרה = הפקיד + שילם − חלק. לחיצה על שם = פירוט.</div>
       ${b.unassigned?.[c] ? `<div class="next">⚠️ ${pln(b.unassigned[c], c)} עוד לא שויכו למשלם — לא נכללים באיזון עד שישויכו.</div>` : ""}
-      <table class="nets"><tr><th></th><th>שילם</th><th>חלק</th><th>יתרה</th></tr>${rows}</table>
+      <table class="nets"><tr><th></th><th>הפקיד</th><th>שילם</th>${anyX ? "<th>העברות</th>" : ""}<th>חלק</th><th>יתרה</th></tr>${rows}</table>${check}
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
   $("#balanceByCur").innerHTML = depositsToday() + kittyCard() + (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');

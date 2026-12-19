@@ -141,3 +141,5 @@ tr.mdet td { background:#f7f9fb; font-size:13px; text-align:right; }
 .rbtns button { padding:2px 8px; font-size:12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--accent); width:auto; }
 .rbtns button[data-ract="del"] { color:#b3261e; }
 .item.flashrow { outline:3px solid #f2b705; transition:outline .3s; }
+.nets tr.tot td { border-top:2px solid var(--line); font-weight:600; }
+.recon { background:#f4f7fb; border-radius:8px; padding:8px 10px; margin:8px 0; font-size:14px; line-height:1.7; }
