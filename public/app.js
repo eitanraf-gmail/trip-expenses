@@ -612,18 +612,25 @@ async function renderCost() {
   for (const e of EXPENSES) {
     if (e.kind === "transfer") continue;
     const c = (by[e.currency] ??= { total: 0, cats: {} });
-    const k = (c.cats[e.category] ??= { total: 0, subs: {}, payers: {} });
+    const k = (c.cats[e.category] ??= { total: 0, subs: {}, payers: {}, rows: [] });
     c.total += e.amount_grosz; k.total += e.amount_grosz;
     if (e.sub) k.subs[e.sub] = (k.subs[e.sub] || 0) + e.amount_grosz;
     k.payers[e.payer] = (k.payers[e.payer] || 0) + e.amount_grosz;
+    k.rows.push(e);
   }
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => by[c]);
+  // each category opens (tap) to its records: date, amount, who paid, cash/card, place, description
+  const line = (e, cur) => `<div class="crow"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
+    <span>${e.payer === KITTY ? "💰 מהקופה" : esc(nameOf(e.payer))} · ${e.method === "cash" ? "מזומן" : "כרטיס"}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
+    ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</div>`;
   $("#cost").innerHTML = curs.length ? curs.map((cur) => {
     const c = by[cur];
-    return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3><table>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
-      `<tr><td><b>${esc(cat)}</b></td><td><b>${pln(k.total, cur)}</b></td></tr>` +
-      Object.entries(k.subs).sort((a, b) => b[1] - a[1]).map(([s2, v]) => `<tr class="subrow"><td>↳ ${esc(s2)}</td><td>${pln(v, cur)}</td></tr>`).join("") +
-      `<tr class="subrow"><td colspan="2">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${esc(nameOf(p2))} ${pln(v, cur)}`).join(" · ")}</td></tr>`).join("")}</table></div>`;
+    return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
+      `<details class="cat"><summary><b>${esc(cat)}</b><b>${pln(k.total, cur)}</b><span class="cnt">${k.rows.length} ›</span></summary>
+        ${Object.keys(k.subs).length ? `<div class="sub">${Object.entries(k.subs).sort((a, b) => b[1] - a[1]).map(([s2, v]) => `${esc(s2)} ${pln(v, cur)}`).join(" · ")}</div>` : ""}
+        <div class="sub">שילמו: ${Object.entries(k.payers).sort((a, b) => b[1] - a[1]).map(([p2, v]) => `${p2 === KITTY ? "💰 קופה" : esc(nameOf(p2))} ${pln(v, cur)}`).join(" · ")}</div>
+        ${k.rows.slice().sort((a, b) => (b.date + (b.time || "")).localeCompare(a.date + (a.time || ""))).map((e) => line(e, cur)).join("")}
+      </details>`).join("")}</div>`;
   }).join("") : '<p class="hint">אין עדיין הוצאות.</p>';
 }
 
