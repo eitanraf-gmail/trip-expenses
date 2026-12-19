@@ -54,6 +54,17 @@ function paysOf(e) {
   if (!e.payer || e.payer === NOBODY) return [];
   return [{ u: e.payer, g: e.amount_grosz, m: e.method === "cash" ? "cash" : "card" }];
 }
+// Cash that should be in the shared kitty (one currency), optionally up to and including a date
+function kittyCash(cur, upTo) {
+  let v = 0;
+  for (const e of EXPENSES) {
+    if (e.currency !== cur || (upTo && e.date > upTo)) continue;
+    if (e.kind === "transfer") { if (e.to_user === KITTY) v += e.amount_grosz; if (e.payer === KITTY) v -= e.amount_grosz; }
+    else for (const p of paysOf(e)) if (p.u === KITTY) v -= p.g;
+  }
+  return v;
+}
+const kittyUsed = () => EXPENSES.some((e) => e.to_user === KITTY);
 const leftOf = (e) => (e.kind === "transfer" ? 0 : e.amount_grosz - paysOf(e).reduce((s, p) => s + p.g, 0));
 const whoName = (k) => (k === KITTY ? "💰 קופה" : nameOf(k));
 // short: "איתן" / "3 משלמים" / "לא משויך"
@@ -115,6 +126,7 @@ function updateKind() {
   if (tr && (!state.to || state.to === state.payer)) state.to = (USERS.find((u) => u.key !== state.payer) || {}).key || null;
   $("#toUser").innerHTML = USERS.filter((u) => u.key !== state.payer).map((u) => `<button type="button" data-to="${esc(u.key)}" class="${u.key === state.to ? "on" : ""}">${esc(u.name)}</button>`).join("");
   updateSplit();
+  kittyWarn();
 }
 
 // Who the expense is on: [] = everyone; otherwise the chosen members
@@ -166,7 +178,7 @@ function resetForm() {
   f.date.value = n.date;
   f.time.value = n.time;
   showPicked();
-  state.payer = ME.key;
+  state.payer = kittyUsed() ? KITTY : ME.key; // a group that works with a shared kitty: expenses come out of it by default
   state.to = null;
   state.kind = "expense";
   state.currency = "PLN";
@@ -330,6 +342,16 @@ $("#multiTools").addEventListener("click", (e) => {
   multiSum();
 });
 $("#form").amount.addEventListener("input", multiSum);
+function kittyWarn() {
+  const el = $("#kittyWarn");
+  if (!el) return;
+  const fromKitty = state.kind === "expense" && !multiOn && state.payer === KITTY;
+  const cash = kittyCash(state.currency) + (fromKitty && $("#form").id.value ? (EXPENSES.find((x) => x.id === Number($("#form").id.value))?.amount_grosz || 0) : 0);
+  const after = cash - (fromKitty ? g($("#form").amount.value) : 0);
+  el.innerHTML = fromKitty ? (after < 0 ? `⚠️ בקופה ${pln(cash, state.currency)} — חריגה של <b>${pln(-after, state.currency)}</b>. אחרי השמירה: "איזון הקופה" בלשונית איזון.` : `בקופה ${pln(cash, state.currency)} · יישאר ${pln(after, state.currency)}`) : "";
+}
+$("#form").amount.addEventListener("input", kittyWarn);
+$("#payer").addEventListener("click", () => setTimeout(kittyWarn));
 
 $("#form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -415,7 +437,9 @@ function renderBanner(b) {
     ${curs.length ? `<div class="sub">כמה כל אחד שילם (כולל הפקדות לקופה):</div><table class="nets"><tr><th></th>${curs.map((c) => `<th>${SYM[c]}</th>`).join("")}</tr>${rows}
       <tr class="tot"><td>סה"כ הוצאות</td>${curs.map((c) => `<td>${amt(b.totals[c])}</td>`).join("")}</tr></table>
     <div class="sub">חישוב מי חייב למי — בלשונית "איזון".</div>` : '<div class="sub">אין עדיין תשלומים.</div>'}
-    ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(-b.balances[c][KITTY].net, c)}</b></div>`).join("")}
+    ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
+      ? `<div class="next">⚠️ חריגה בקופה המשותפת: <b>${pln(-k, c)}</b> — צריך להשלים (לשונית "איזון" ← "איזון הקופה")</div>`
+      : `<div class="sub">💰 בקופה המשותפת אמור להיות: <b>${pln(k, c)}</b></div>`; }).join("")}
     ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} בהוצאות עוד לא שויכו למשלם (עריכה ← "שילמו כמה אנשים")</div>`).join("")}
     ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}`;
 }
@@ -768,14 +792,47 @@ function kittyCard() {
     for (const e of spent) (cats[e.category] ||= []).push(e);
     const byC = Object.entries(cats).sort((a, b) => sum(b[1]) - sum(a[1])).map(([k, l]) => `<tr><td>${esc(k)}</td><td>${amt(sum(l))}</td><td>${amt(sum(l.filter((e) => how(e) === "cash")))}</td><td>${amt(sum(l.filter((e) => how(e) === "card")))}</td></tr>`).join("");
     const left = sum(deps) - sum(spent) - sum(paidOut);
+    // day by day: deposited, spent from the kitty, and what is left at the end of the day
+    const dayRows = [...new Set(rows.map((e) => e.date))].sort().map((d) => {
+      const dep = deps.filter((e) => e.date === d).reduce((s2, e) => s2 + e.amount_grosz, 0);
+      const out2 = rows.filter((e) => e.date === d && e.kind !== "transfer").reduce((s2, e) => s2 + paysOf(e).filter((p) => p.u === KITTY).reduce((a, p) => a + p.g, 0), 0);
+      const end = kittyCash(c, d);
+      return `<tr><td>${esc(fmtD(d))}</td><td>${amt(dep)}</td><td>${amt(out2)}</td><td class="${end < 0 ? "neg" : ""}">${end < 0 ? "חריגה " + amt(-end) : amt(end)}</td></tr>`;
+    }).join("");
+    const n = USERS.length, each = left < 0 ? Math.ceil(-left / n) : 0;
     out.push(`<div class="card"><h3>💰 קופה משותפת · ${SYM[c]}</h3>
-      <div class="bal">אמור להיות בקופה: ${pln(left, c)}</div>
+      <div class="bal ${left < 0 ? "neg" : ""}">${left < 0 ? `חריגה: ${pln(-left, c)} — צריך להשלים` : `אמור להיות בקופה: ${pln(left, c)}`}</div>
+      ${left < 0 ? `<button type="button" class="primary" data-kfill="${c}" data-each="${(each / 100).toFixed(2)}">איזון הקופה: כל אחד מוסיף ${pln(each, c)} (מזומן)</button>` : ""}
+      <div class="kday"><input inputmode="decimal" placeholder="סכום לכל אחד" data-kdaily-amt="${c}"><button type="button" data-kdaily="${c}">הפקדה יומית: כל ${n} החברים הוסיפו</button></div>
+      <div class="sub">לפי יום:</div><table class="nets"><tr><th></th><th>הופקד</th><th>הוצא</th><th>בסוף היום</th></tr>${dayRows}</table>
       <div class="sub">הופקד ${pln(sum(deps), c)} · הוצא ${pln(sum(spent), c)}${paidOut.length ? ` · הוחזר ${pln(sum(paidOut), c)}` : ""}</div>
       ${byM ? `<div class="sub">הפקדות:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byM}</table>` : ""}
       ${byC ? `<div class="sub">על מה הוצא מהקופה:</div><table class="nets"><tr><th></th><th>סה"כ</th><th>מזומן</th><th>כרטיס</th></tr>${byC}</table>` : ""}</div>`);
   }
   return out.join("");
 }
+
+// Kitty top-up for everyone at once: a deposit per member (cash). Used for the daily kitty and to cover an overrun.
+async function kittyAll(cur, eachMajor, why) {
+  const n = now();
+  for (const u of USERS) await api(P("/expenses"), { method: "POST", body: { kind: "transfer", currency: cur, amount: eachMajor, payer: u.key, to_user: KITTY, method: "cash", date: n.date, time: n.time, description: why } });
+  await refresh(); renderClose();
+}
+$("#balanceByCur").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("[data-kfill]"), d = ev.target.closest("[data-kdaily]");
+  if (f) {
+    if (!confirm(`לרשום שכל ${USERS.length} החברים הוסיפו ${f.dataset.each} ${SYM[f.dataset.kfill]} לקופה (מזומן)?`)) return;
+    f.disabled = true;
+    try { await kittyAll(f.dataset.kfill, f.dataset.each, "השלמת חריגה בקופה"); } catch (e) { alert(e.message); f.disabled = false; }
+  }
+  if (d) {
+    const c = d.dataset.kdaily, v = $(`[data-kdaily-amt="${c}"]`).value.trim();
+    if (!g(v)) return alert("הזן סכום לכל אחד");
+    if (!confirm(`לרשום שכל ${USERS.length} החברים הפקידו ${v} ${SYM[c]} לקופה היום (מזומן)?`)) return;
+    d.disabled = true;
+    try { await kittyAll(c, v, "הפקדה יומית"); } catch (e) { alert(e.message); d.disabled = false; }
+  }
+});
 
 // "Done": record the settlement transfer itself (ILS), so the balance goes to zero.
 async function recordSettle(ev) {
@@ -1104,6 +1161,7 @@ async function boot() {
   setDayBtn();
   showTab("add");
   await refresh();
+  if (kittyUsed() && !$("#form").id.value) { state.payer = KITTY; setSeg($("#payer"), "payer", KITTY); updateKind(); }
   if (USERS.length < 2) $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">עוד אין חברים נוספים — הוצאות שנרשמות עכשיו מתחלקות רק בין מי שכבר בקופה. <a href="#" id="backInv">להזמנת חברים</a></div>`);
   $("#backInv")?.addEventListener("click", (e) => { e.preventDefault(); gateInviteMembers(); });
 }

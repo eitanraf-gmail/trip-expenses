@@ -124,3 +124,5 @@ details.cat[open] .cnt { transform:rotate(90deg); display:inline-block; }
 .crow .sub { width:100%; margin:0; }
 .crow .cbtns { width:100%; display:flex; gap:6px; } .crow .cbtns button { padding:4px 10px; font-size:13px; border-radius:8px; border:1px solid var(--line); background:#fff; width:auto; }
 .l2.pays { color:var(--text, #333); font-size:13px; }
+.kday { display:flex; gap:6px; margin:8px 0; } .kday input { max-width:130px; } .kday button { flex:1; padding:8px; border-radius:10px; border:1px solid var(--line); background:#fff; }
+.bal.neg { color:#b42318; }
