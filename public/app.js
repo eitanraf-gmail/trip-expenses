@@ -630,9 +630,10 @@ async function renderCost() {
   }
   const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => by[c]);
   // each category opens (tap) to its records: date, amount, who paid, cash/card, place, description
-  const line = (e, cur) => `<div class="crow"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
+  const line = (e, cur) => `<div class="crow" data-id="${e.id}"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
     <span>${e.payer === KITTY ? "💰 מהקופה" : esc(nameOf(e.payer))} · ${e.method === "cash" ? "מזומן" : "כרטיס"}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
-    ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</div>`;
+    ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
+    ${canEdit(e) ? '<div class="cbtns"><button type="button" data-cact="split">פיצול</button><button type="button" data-cact="edit">עריכה</button></div>' : ""}</div>`;
   $("#cost").innerHTML = curs.length ? curs.map((cur) => {
     const c = by[cur];
     return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
@@ -643,6 +644,18 @@ async function renderCost() {
       </details>`).join("")}</div>`;
   }).join("") : '<p class="hint">אין עדיין הוצאות.</p>';
 }
+
+// edit / split straight from the category view (opens the form in the "הוספה" tab)
+$("#cost").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-cact]");
+  if (!b) return;
+  const e = EXPENSES.find((x) => x.id === Number(b.closest(".crow").dataset.id));
+  if (!e) return;
+  if (b.dataset.cact === "edit") return editExpense(e);
+  const sibs = billParts(e);
+  editExpense(e);
+  openMulti(sibs.length > 1 && sibs.every(canEdit) ? sibs : null);
+});
 
 // ---------- close (ILS settlement) ----------
 async function renderClose() {
