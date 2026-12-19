@@ -262,8 +262,8 @@ $("#multiTools").addEventListener("click", (e) => {
   const sel = rows.filter((r) => r.classList.contains("sel"));
   if (t === "allcash") { rows.forEach((r) => { if (r.dataset.k !== ME.key) setMRow(r, "cash"); }); return multiSum(); }
   if (t === "others") {
-    // everyone except rows that already have an amount and the kitty
-    rows.forEach((r) => r.classList.toggle("sel", r.dataset.k !== KITTY && !g(r.querySelector("input").value)));
+    // everyone except me and the kitty — including rows that already have an amount (re-split of a saved bill)
+    rows.forEach((r) => r.classList.toggle("sel", r.dataset.k !== KITTY && r.dataset.k !== ME.key));
   } else if (t === "none") rows.forEach((r) => r.classList.remove("sel"));
   else if (!sel.length) return flash("קודם סמן משתתפים (לחיצה על השם)", true);
   else if (t === "cash" || t === "card") sel.forEach((r) => setMRow(r, t));
