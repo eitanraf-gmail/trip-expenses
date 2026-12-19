@@ -299,7 +299,8 @@ function openMulti(sibs, rec) {
     setMRow(r, m2 === "cash" ? "cash" : "card");
     r.dataset.fixed = "1";
   };
-  if (rec) {
+  if (rec && rec.pays) {
+    // a bill already split among several payers: load it. A single-payer record opens empty, so it can be re-split.
     for (const p of paysOf(rec)) fill(p.u, p.g, p.m);
   } else if (sibs && sibs.length > 1) {
     // an older bill saved as separate records: load all parts; on save they become one record
