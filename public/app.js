@@ -208,7 +208,11 @@ function openMulti(sibs) {
   if (sibs && sibs.length > 1) {
     // the whole bill: total in the amount field, each existing part in its row
     multiExisting = {};
-    $("#form").amount.value = (sibs.reduce((s, x) => s + x.amount_grosz, 0) / 100).toFixed(2);
+    // bill total: from the "חלק מחשבון X" tag (parts may not be recorded yet), at least the sum of the parts
+    const sum = sibs.reduce((s, x) => s + x.amount_grosz, 0);
+    const m = String(sibs[0].description).match(/חלק מחשבון ([\d,.]+)/);
+    const tagged = m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0;
+    $("#form").amount.value = (Math.max(sum, tagged) / 100).toFixed(2);
     for (const x of sibs) {
       const r = $("#multiRows").querySelector(`[data-k="${x.payer}"]`);
       if (!r || multiExisting[x.payer]) continue;
@@ -295,8 +299,11 @@ $("#form").addEventListener("submit", async (ev) => {
   };
   const btn = $("#submitBtn");
   if (multiOn && state.kind === "expense") {
-    const parts = multiParts(), total = g(f.amount.value);
-    if (parts.reduce((s, p) => s + p.grosz, 0) !== total || !total) return flash("סכום החלקים חייב להיות שווה לסכום החשבון", true);
+    const parts = multiParts(), total = g(f.amount.value), done = parts.reduce((s, p) => s + p.grosz, 0);
+    if (!total || !parts.length) return flash("חסר סכום", true);
+    if (done > total) return flash("סכום החלקים גדול מסכום החשבון", true);
+    // a part not recorded yet (e.g. a friend who has not joined): save what is known, add the rest later with "פיצול"
+    if (done < total && !confirm(`נותרו ${pln(total - done, state.currency)} שלא שויכו לאף אחד. לשמור בכל זאת? אפשר להשלים אחר כך ב"פיצול".`)) return;
     const tag = `חלק מחשבון ${pln(total, state.currency)}`;
     const base = body.description.replace(BILL_TAG, "").trim();
     const desc = (base ? base + " · " : "") + tag;
