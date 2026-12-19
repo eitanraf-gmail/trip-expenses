@@ -113,3 +113,4 @@ button.linkish { background:none; border:none; color:var(--on); text-decoration:
 .mrow.sel .box { background:var(--on); border-color:var(--on); }
 .mrow.sel .box::after { content:"✓"; color:#fff; font-size:13px; display:block; text-align:center; line-height:14px; }
 .mtools button.primary-lite { background:var(--on); color:#fff; border-color:var(--on); }
+.bill { background:#eef4fb; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:8px 0 4px; }

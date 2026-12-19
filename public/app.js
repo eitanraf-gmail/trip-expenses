@@ -382,8 +382,21 @@ const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.da
 function renderList() {
   if (!EXPENSES.length) return ($("#items").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   let html = "", lastDate = "";
+  const shownBills = new Set();
   for (const e of EXPENSES) {
     if (e.date !== lastDate) { html += `<h3>${e.date}</h3>`; lastDate = e.date; }
+    // split bill: one summary line (total, recorded so far, what is left) above its parts
+    const sibs = billParts(e);
+    const bk = sibs.length && sibs[0] !== e || String(e.description).includes("חלק מחשבון") ? `${e.date}|${e.currency}|${e.place}|${e.description}` : null;
+    if (bk && !shownBills.has(bk)) {
+      shownBills.add(bk);
+      const sum = sibs.reduce((s2, x) => s2 + x.amount_grosz, 0);
+      const m = String(e.description).match(/חלק מחשבון ([\d,.]+)/);
+      const total = Math.max(sum, m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0);
+      const how = (k) => sibs.filter((x) => (x.method === "cash" ? "cash" : "card") === k).reduce((s2, x) => s2 + x.amount_grosz, 0);
+      html += `<div class="bill">🧾 <b>חשבון ${pln(total, e.currency)}</b> · ${esc(e.category)}${e.place ? " · " + esc(e.place) : ""}
+        <div class="sub">${sibs.length} משלמים · כרטיס ${pln(how("card"), e.currency)} · מזומן ${pln(how("cash"), e.currency)}${total > sum ? ` · <b class="neg">נותר לשייך ${pln(total - sum, e.currency)}</b>` : " · מאוזן ✓"}</div></div>`;
+    }
     if (e.kind === "transfer") {
       html += `<div class="item transfer" data-id="${e.id}">
         <div class="l1">${e.to_user === KITTY ? `💰 <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} הפקיד/ה לקופה${e.method === "cash" ? " · מזומן" : " · כרטיס"}` : `↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}`}</div>
