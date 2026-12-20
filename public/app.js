@@ -1804,10 +1804,11 @@ function tripFrom(fd) {
   return { trip, country: fd.get("country") || "", dates: fd.get("dates") || "" };
 }
 // switch trip: every trip with its pots; tapping a pot opens it
+let PAIR_SHOWN = false; // the couple's app: a separate site, listed under the Poland trip
 function gateTrips() {
   showGate(`<div class="card"><h2>🧳 הנסיעות שלי</h2>
     ${tripsList().map((t) => `<div class="tripgrp"><h3>${esc(tripLabel(t.pots[0]))}</h3>
-      ${t.pots.map((p) => `<button type="button" data-open="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}</div>`).join("")}
+      ${t.pots.map((p) => `<button type="button" data-open="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}${PAIR_SHOWN && t.name === "פולין" ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 פולין - איתן ואורלי ↗</a>` : ""}</div>`).join("")}
     <button type="button" id="gateBack">חזרה</button></div>`);
   $("#gateBack").addEventListener("click", () => boot());
   gate.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
@@ -1997,6 +1998,7 @@ async function boot() {
   try { SETTINGS = (await api(P("/settings"))).settings || {}; } catch { SETTINGS = {}; }
   let pair = INFO.isAdmin || String(SETTINGS.pair_users || "").split(",").includes(String(INFO.me.id));
   try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
+  PAIR_SHOWN = pair;
   // the couple's app belongs to the Poland trip only
   pair = pair && tripOf(POT) === "פולין";
   const trips = tripsList();

@@ -172,3 +172,4 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 label.radio { display:flex; gap:8px; align-items:center; padding:6px 0; font-size:15px; } label.radio input { width:auto; }
 .geo-row { margin:-4px 0 8px; font-size:14px; } a.maplink { color:inherit; text-decoration:underline dotted; }
 .datebox { padding-top:4px; } .datebox .picked { margin-top:2px; font-size:14px; }
+#gate .tripgrp .pairlink { display:block; text-align:center; padding:12px; margin:6px 0; border:1px dashed #b9c7da; border-radius:12px; background:#fff; color:#1f3a5f; text-decoration:none; }
