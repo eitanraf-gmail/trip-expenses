@@ -645,9 +645,8 @@ async function shrink(file) {
   }
 }
 
-$("#receiptFile").addEventListener("change", async (ev) => {
-  const file = ev.target.files[0];
-  if (!file) return;
+for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
+async function onReceipt(file) {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (isPdf && file.size > 8 * 1024 * 1024) return flash("PDF גדול מדי (עד 8MB)", true);
   const blob = isPdf ? new Blob([file], { type: "application/pdf" }) : await shrink(file);
@@ -678,7 +677,7 @@ $("#receiptFile").addEventListener("change", async (ev) => {
   } catch (e) {
     st.textContent = "שגיאה בהעלאה: " + e.message;
   }
-});
+}
 
 function fillFromScan(s) {
   const f = $("#form");

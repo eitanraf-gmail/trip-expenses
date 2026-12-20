@@ -88,3 +88,5 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 .potbar > * { flex:0 0 auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; text-decoration:none; }
 .potbar .on { background:#1f3a5f; color:#fff; border-color:#1f3a5f; font-weight:600; }
 a.maplink { color:inherit; text-decoration:underline dotted; }
+.receipt-btn .rsrc { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; justify-content:center; }
+.receipt-btn .rsrc label { padding:6px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; font-size:14px; cursor:pointer; margin:0; }

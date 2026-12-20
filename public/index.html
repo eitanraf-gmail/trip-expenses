@@ -43,10 +43,14 @@
       <form id="form" autocomplete="off">
         <input type="hidden" name="id">
         <input type="hidden" name="receipt_key">
-        <label class="receipt-btn" id="receiptBtn">
-          <input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>
+        <div class="receipt-btn" id="receiptBtn">
           <span id="receiptLabel">🧾 קבלה (ממלא לבד)</span>
-        </label>
+          <div class="rsrc">
+            <label><input type="file" id="receiptCam" accept="image/*" capture="environment" hidden>📷 צילום</label>
+            <label><input type="file" id="receiptGal" accept="image/*" hidden>🖼️ גלריה</label>
+            <label><input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>📄 קובץ</label>
+          </div>
+        </div>
         <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
           <button type="button" data-kind="expense" class="on">הוצאה</button>
