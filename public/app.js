@@ -1405,7 +1405,7 @@ async function boot() {
   try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
   bar.classList.toggle("hidden", POTS.length < 2 && !pair);
   bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
-    (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 איתן ואורלי ↗</a>` : "");
+    (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 פולין - איתן ואורלי ↗</a>` : "");
   sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
   USERS = POT.members;
