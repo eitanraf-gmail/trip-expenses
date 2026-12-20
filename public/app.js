@@ -1340,14 +1340,16 @@ async function shrink(file) {
   }
 }
 
-// Personal / couple pot (up to 2 members): the receipt is scanned and fills the form, its button at the top.
-// Group pot: the receipt is documentation only (no reading), inside "עוד פרטים".
-const scanOn = () => USERS.length <= 2;
+// Every pot scans the receipt. Personal / couple pot (up to 2 members): it fills the whole form, amount included.
+// Group pot: it fills only the details (place, date, category, description) — never the amount or the split;
+// the amount it read is shown for reference only. Its button stays inside "עוד פרטים".
+const scanOn = () => true;
+const scanFull = () => USERS.length <= 2;
 function applyScan() {
-  const on = scanOn(), btn = $("#receiptBtn"), prev = $("#receiptPreview");
-  if (on) { $("#kind").before(btn); btn.after(prev); }
+  const full = scanFull(), btn = $("#receiptBtn"), prev = $("#receiptPreview");
+  if (full) { $("#kind").before(btn); btn.after(prev); }
   else { $("#more summary").after(btn); btn.after(prev); }
-  $("#receiptLabel").textContent = on ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 קבלה (לתיעוד)";
+  $("#receiptLabel").textContent = full ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 סריקת קבלה — פרטים בלבד, בלי סכום";
 }
 
 // Three sources for the same receipt: camera, gallery (Android's photo picker — includes Google Photos), file / PDF
@@ -1376,6 +1378,10 @@ async function onReceipt(file) {
     $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
     $("#pdfName").classList.remove("hidden");
     if (!scanOn()) st.textContent = "הקבלה צורפה ✓";
+    else if (r.scan && !scanFull()) {
+      fillFromScan(r.scan, false);
+      st.textContent = "פרטים מולאו מהקבלה ✓" + (r.scan.amount ? ` · בקבלה: ${r.scan.amount.toFixed(2)} ${sym(r.scan.currency || state.currency)} (לא נכנס לחישוב)` : "");
+    }
     else if (r.scan) { fillFromScan(r.scan); st.textContent = "מולא מהקבלה ✓ — בדוק את הסכום ושמור"; }
     else st.textContent = "הקבלה נשמרה, אבל לא הצלחתי לקרוא אותה — מלא ידנית" + (r.error ? ` (${String(r.error).slice(0, 120)})` : "");
     moreSum();
@@ -1384,10 +1390,10 @@ async function onReceipt(file) {
   }
 }
 
-function fillFromScan(s) {
+function fillFromScan(s, withAmount = true) {
   const f = $("#form");
-  if (s.amount) f.amount.value = s.amount.toFixed(2);
-  if (isCur(s.currency)) { state.currency = s.currency; renderCurSeg(s.currency); }
+  if (withAmount && s.amount) f.amount.value = s.amount.toFixed(2);
+  if (withAmount && isCur(s.currency)) { state.currency = s.currency; renderCurSeg(s.currency); }
   if (s.date) { f.date.value = s.date; showPicked(); }
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
