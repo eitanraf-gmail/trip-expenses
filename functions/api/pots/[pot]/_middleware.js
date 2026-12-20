@@ -76,6 +76,7 @@ function describe(method, rest, service) {
   if (rest === "/settings") return "עדכון שער סגירה";
   if (rest === "/invites" && method === "POST") return "יצירת לינק הזמנה";
   if (rest === "" && method === "DELETE") return "מחיקת הקופה (מנהל)";
+  if (rest === "/move") return "העברה לקופה אחרת";
   return `${method} ${rest}`;
 }
 

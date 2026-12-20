@@ -798,7 +798,7 @@ function memberBreakdown(k, curs, withShare) {
   return out.join("") || '<div class="sub">אין רשומות.</div>';
 }
 // actions on a record from any summary line (member breakdown, categories): go to it in the list, edit, delete
-const recBtns = (e) => `<span class="rbtns" data-rid="${e.id}"><button type="button" data-ract="go">לרשומה ›</button>${canEdit(e) ? '<button type="button" data-ract="edit">עריכה</button><button type="button" data-ract="del">מחיקה</button>' : ""}</span>`;
+const recBtns = (e) => `<span class="rbtns" data-rid="${e.id}"><button type="button" data-ract="go">לרשומה ›</button>${canEdit(e) ? '<button type="button" data-ract="edit">עריכה</button><button type="button" data-ract="del">מחיקה</button>' : ""}${canEdit(e) && e.kind === "expense" && POTS.length > 1 ? `<button type="button" data-move="${e.id}">↪ לקופה אחרת</button>` : ""}</span>`;
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-ract]");
   if (!b) return;
@@ -870,7 +870,7 @@ function renderBanner(b) {
 const canEdit = (e) => e.created_by === ME.key || POT?.role === "owner" || POT?.role === "editor" || INFO?.isAdmin;
 // created_at is stored in UTC by SQLite -> show in the phone's local time
 const recAt = (e) => e.created_at ? new Date(e.created_at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
-const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${e.kind !== "transfer" ? '<button data-act="dup">שכפול</button>' : ""}${canEdit(e) ? `${e.kind !== "transfer" ? '<button data-act="split">פיצול</button>' : ""}<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>` : ""}</div>`;
+const btns = (e) => `<div class="btns"><span class="by">שולם ${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""} · נרשם ${recAt(e)} ע"י ${esc(nameOf(e.created_by))}</span>${e.kind !== "transfer" ? '<button data-act="dup">שכפול</button>' : ""}${canEdit(e) ? `${e.kind !== "transfer" ? '<button data-act="split">פיצול</button>' : ""}<button data-act="edit">עריכה</button><button data-act="del">מחיקה</button>` : ""}${canEdit(e) && e.kind === "expense" && POTS.length > 1 ? `<button type="button" data-move="${e.id}">↪ לקופה אחרת</button>` : ""}</div>`;
 function renderList() {
   if (!EXPENSES.length) return ($("#items").innerHTML = '<p class="hint">אין עדיין הוצאות.</p>');
   let html = "", lastDate = "";
@@ -1061,7 +1061,7 @@ async function renderReceipts() {
         <div class="l1">${pdf ? "📄 PDF" : "🧾 תמונה"} · הועלה ${esc(fmtD(String(f.uploaded).slice(0, 10)))} · ${Math.max(1, Math.round(f.size / 1024))} KB</div>
         ${pdf ? pdfBtns(url) : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
         ${targets ? `<div class="rc-actions"><select data-attach-for="${esc(f.key)}"><option value="">בחר רשומה…</option>${targets}</select><button type="button" data-attach="${esc(f.key)}">שיוך</button></div>` : ""}
-        <div class="rc-actions"><button type="button" class="primary" data-newfrom="${esc(f.key)}">➕ רשומה חדשה עם הקבלה</button></div>
+        <div class="rc-actions"><button type="button" class="primary" data-newfrom="${esc(f.key)}">➕ רשומה חדשה עם הקבלה</button>${POTS.length > 1 ? ` <button type="button" data-movefile="${esc(f.key)}">↪ לקופה אחרת</button>` : ""}</div>
         <div class="rc-actions"><button type="button" class="danger" data-rmfile="${esc(f.key)}">מחיקת הקובץ</button></div>
       </div>`;
     }).join("") : "";
@@ -1076,6 +1076,7 @@ async function renderReceipts() {
       ${pdf
         ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
+      ${canEdit(e) && e.kind === "expense" && POTS.length > 1 ? `<div class="rc-actions"><button type="button" data-move="${e.id}">↪ העברה לקופה אחרת</button></div>` : ""}
     </div>`;
   }).join("");
 }
@@ -1323,6 +1324,37 @@ $("#rates").addEventListener("submit", async (ev) => {
 });
 
 // ---------- receipt photo / screenshot ----------
+// ---------- move to another pot ----------
+// a record (with its receipt) or an unattached receipt goes to another pot of mine; picked from a list grouped by trip
+function pickPot(title, note) {
+  return new Promise((done) => {
+    const trips = tripsList().map((t) => ({ ...t, pots: t.pots.filter((p) => p.id !== POT.id) })).filter((t) => t.pots.length);
+    showGate(`<div class="card"><h2>${title}</h2><p class="hint">${note}</p>
+      ${trips.map((t) => `<div class="tripgrp"><h3>${esc(tripLabel(t.pots[0]))}</h3>${t.pots.map((p) =>
+        `<button type="button" data-to="${p.id}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}</div>`).join("")}
+      <button type="button" id="gateBack">ביטול</button><div class="msg"></div></div>`);
+    $("#gateBack").addEventListener("click", () => { boot(); done(null); });
+    gate.querySelectorAll("[data-to]").forEach((b) => b.addEventListener("click", () => done(POTS.find((p) => p.id === Number(b.dataset.to)))));
+  });
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-move], [data-movefile]");
+  if (!b) return;
+  ev.stopPropagation();
+  const file = b.dataset.movefile;
+  const e = file ? null : EXPENSES.find((x) => x.id === Number(b.dataset.move));
+  if (!file && !e) return;
+  const what = file ? "הקבלה" : `${pln(e.amount_grosz, e.currency)} · ${e.category}${e.place ? " · " + e.place.split(" · ")[0] : ""}`;
+  const to = await pickPot("↪ העברה לקופה אחרת", file ? "הקבלה תעבור לקופה שתבחר (בין הקבלות שלא שויכו)."
+    : `${esc(what)} — תעבור עם הקבלה ותימחק מכאן. בקופת היעד היא תירשם כאילו אתה שילמת, בחלוקה שווה בין חבריה.`);
+  if (!to) return;
+  if (!confirm(`להעביר את ${what} ל"${to.name}"?`)) return boot();
+  try {
+    const r = await api(P("/move"), { method: "POST", body: file ? { key: file, to: to.id } : { id: e.id, to: to.id } });
+    await boot(); flash("✓ " + r.done);
+  } catch (err) { gateError(err); }
+});
+
 // Put a receipt already stored on the server into the add form (and read it again where the pot scans)
 async function useReceipt(key) {
   showTab("add");
