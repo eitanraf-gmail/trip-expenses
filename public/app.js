@@ -1389,7 +1389,11 @@ async function boot() {
   // the header names the pot you are in (and how many are in it); with several pots, a selector switches between them
   $("#potName").textContent = POT.name + ` · 👥 ${POT.members.length}`;
   const sel = $("#potSel");
-  sel.classList.toggle("hidden", POTS.length < 2);
+  sel.classList.add("hidden");
+  // with several pots: a button per pot, the current one marked; one tap switches
+  const bar = $("#potBar");
+  bar.classList.toggle("hidden", POTS.length < 2);
+  bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("");
   sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
   USERS = POT.members;
@@ -1427,3 +1431,11 @@ function moreSum() {
 
 document.addEventListener("click", (ev) => { const b = ev.target.closest(".subnav [data-sub]"); if (b) showTab(b.dataset.sub); });
 $("#ctlBtn").addEventListener("click", () => showTab("log"));
+
+$("#potBar").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pot]");
+  if (!b || b.classList.contains("on")) return;
+  try { localStorage.setItem("pot", b.dataset.pot); } catch {}
+  PREVIEW = false;
+  boot();
+});

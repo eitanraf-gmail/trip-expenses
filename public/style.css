@@ -154,3 +154,6 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 #form fieldset { margin:8px 0; }
 #dayBtn { display:none; } /* the daily tab does the same */
 #potSel { background:#fff; color:#1f3a5f; font-weight:600; max-width:55vw; }
+.potbar { display:flex; gap:6px; overflow-x:auto; padding:6px 10px; background:#e8eef6; border-bottom:1px solid var(--line); }
+.potbar button { flex:0 0 auto; width:auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; }
+.potbar button.on { background:#1f3a5f; color:#fff; border-color:#1f3a5f; font-weight:600; }
