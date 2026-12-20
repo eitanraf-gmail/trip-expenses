@@ -1386,14 +1386,16 @@ async function boot() {
   let saved = null;
   try { saved = localStorage.getItem("pot"); } catch {}
   POT = POTS.find((p) => String(p.id) === saved) || POTS[0];
-  $("#potName").textContent = " · " + POT.name;
+  // the header names the pot you are in (and how many are in it); with several pots, a selector switches between them
+  $("#potName").textContent = POT.name + ` · 👥 ${POT.members.length}`;
   const sel = $("#potSel");
   sel.classList.toggle("hidden", POTS.length < 2);
-  sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
   USERS = POT.members;
   ME = { key: String(INFO.me.id), name: INFO.me.name };
-  if (USERS.length < 2 && !PREVIEW) return gateInviteMembers();
+  // a pot of one (personal) opens normally for its owner; others wait for members
+  if (USERS.length < 2 && !PREVIEW && POT.role !== "owner") return gateInviteMembers();
 
   gate.classList.add("hidden");
   $("#app").classList.remove("hidden");
@@ -1407,7 +1409,7 @@ async function boot() {
   showTab("add");
   await refresh();
   if (kittyUsed() && !$("#form").id.value) { state.payer = KITTY; setSeg($("#payer"), "payer", KITTY); updateKind(); }
-  if (USERS.length < 2) $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">עוד אין חברים נוספים — הוצאות שנרשמות עכשיו מתחלקות רק בין מי שכבר בקופה. <a href="#" id="backInv">להזמנת חברים</a></div>`);
+  if (USERS.length < 2) $("#banner").insertAdjacentHTML("afterbegin", `<div class="sub">🔒 קופה פרטית — רק אתה רואה אותה. <a href="#" id="backInv">להזמנת מישהו</a></div>`);
   $("#backInv")?.addEventListener("click", (e) => { e.preventDefault(); gateInviteMembers(); });
 }
 boot();
