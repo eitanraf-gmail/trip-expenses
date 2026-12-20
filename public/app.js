@@ -1370,10 +1370,16 @@ function showGeo() {
 $("#geoBtn").addEventListener("click", () => {
   if (!navigator.geolocation) return flash("הטלפון לא מאפשר מיקום", true);
   $("#geoInfo").textContent = "מאתר…";
-  navigator.geolocation.getCurrentPosition(
-    (p) => { $("#form").geo.value = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; showGeo(); },
-    (err) => { $("#geoInfo").textContent = err.code === 1 ? "אין הרשאת מיקום — אפשר בהגדרות הדפדפן" : "לא הצלחתי לאתר מיקום"; },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  const ok = (p) => { $("#form").geo.value = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; showGeo(); };
+  const why = (err) => err.code === 1 ? "אין הרשאת מיקום לאתר — בהגדרות האתר ב-Chrome: מיקום ← אפשר"
+    : err.code === 2 ? "המיקום בטלפון כבוי — הדלק \"מיקום\" בהגדרות המהירות (החלקה מלמעלה) ונסה שוב"
+    : "לא התקבל מיקום בזמן — נסה שוב, ליד חלון או בחוץ";
+  // precise GPS first; if it fails (indoors, slow fix), fall back to an approximate (network) location
+  navigator.geolocation.getCurrentPosition(ok, (e1) => {
+    if (e1.code === 1) return ($("#geoInfo").textContent = why(e1));
+    $("#geoInfo").textContent = "GPS לא זמין, מנסה מיקום משוער…";
+    navigator.geolocation.getCurrentPosition(ok, (e2) => ($("#geoInfo").textContent = why(e2)), { enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 });
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 });
 document.addEventListener("click", (ev) => { if (ev.target.id === "geoClear") { ev.preventDefault(); $("#form").geo.value = ""; showGeo(); } });
 
