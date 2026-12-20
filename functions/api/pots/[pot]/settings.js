@@ -1,4 +1,4 @@
-import { json } from "../../../_lib.js";
+import { json, CURRENCIES, rateKey } from "../../../_lib.js";
 import { getSettings } from "../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
@@ -20,7 +20,18 @@ export async function onRequestPut({ request, env, data }) {
     ).bind(data.pot.id, v).run();
     return json({ settings: await getSettings(env, data.pot.id) });
   }
-  for (const [key, max] of [["rate", 10], ["rate_eur", 20], ["rate_usd", 20]]) {
+  // owner/admin: the pot's currencies, in order (the first is the default in the form)
+  if (body.currencies !== undefined) {
+    if (!data.isAdmin && data.role !== "owner") return json({ error: "רק בעל/ת הקופה" }, 403);
+    const v = [...new Set(String(body.currencies).split(",").map((x) => x.trim().toUpperCase()).filter((c) => CURRENCIES.includes(c)))];
+    if (!v.length) return json({ error: "צריך לבחור לפחות מטבע אחד" }, 400);
+    await env.DB.prepare(
+      "INSERT INTO pot_settings (pot_id, key, value) VALUES (?, 'currencies', ?) ON CONFLICT(pot_id, key) DO UPDATE SET value=excluded.value"
+    ).bind(data.pot.id, v.join(",")).run();
+    return json({ settings: await getSettings(env, data.pot.id) });
+  }
+  for (const key of CURRENCIES.filter((c) => c !== "ILS").map(rateKey)) {
+    const max = 100;
     const raw = String(body[key] ?? "").trim();
     if (!raw) continue;
     const n = Number(raw.replace(",", "."));

@@ -13,7 +13,15 @@
 // KITTY's net = spent - deposits + payouts = minus the cash that should still be in it, so the
 // usual "who pays whom" turns leftover cash into "KITTY -> member" transfers.
 
-export const CURRENCIES = ["PLN", "EUR", "USD", "ILS"];
+// Every currency the app knows (code -> symbol). Each pot picks its own (pot setting "currencies").
+export const SYM = {
+  PLN: "zł", ILS: "₪", EUR: "€", USD: "$", GBP: "£", CHF: "CHF", CZK: "Kč", HUF: "Ft", RON: "lei", BGN: "лв",
+  TRY: "₺", GEL: "₾", AED: "AED", THB: "฿", JPY: "¥", CAD: "C$", AUD: "A$", EGP: "E£", JOD: "JD", SEK: "SEK", NOK: "NOK", DKK: "DKK",
+};
+export const CURRENCIES = Object.keys(SYM);
+export const DEFAULT_POT_CURRENCIES = ["PLN", "ILS", "EUR", "USD"]; // pots made before per-pot currencies
+// settings key of the agreed ILS rate for a currency (old keys kept: rate / rate_eur / rate_usd)
+export const rateKey = (c) => (c === "PLN" ? "rate" : "rate_" + c.toLowerCase());
 export const KITTY = "kitty";
 export const KITTY_NAME = "קופה משותפת";
 
@@ -128,7 +136,8 @@ export function settleILS(bals, users, rates) {
   if (typeof rates !== "object" || rates === null) rates = { PLN: rates };
   const keys = [...users.map((u) => u.key), KITTY];
   const nets = Object.fromEntries(keys.map((k) => [k, bals.ILS ? bals.ILS[k].net : 0]));
-  for (const cur of ["PLN", "EUR", "USD"]) {
+  for (const cur of CURRENCIES) {
+    if (cur === "ILS") continue;
     if (!bals[cur] || keys.every((k) => !bals[cur][k].net)) continue;
     const r = Number(rates[cur]);
     if (!(r > 0)) return null;

@@ -1,4 +1,4 @@
-import { json, balances, settleILS, nextPayer, assignedOf } from "../../../_lib.js";
+import { json, balances, settleILS, nextPayer, assignedOf, CURRENCIES, rateKey } from "../../../_lib.js";
 import { listExpenses, getSettings } from "../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
@@ -14,6 +14,8 @@ export async function onRequestGet({ env, data }) {
     const left = e.amount_grosz - assignedOf(e);
     if (left > 0) unassigned[e.currency] = (unassigned[e.currency] || 0) + left;
   }
+  const rates = {};
+  for (const c of CURRENCIES) if (settings[rateKey(c)] != null) rates[c] = settings[rateKey(c)];
   return json({
     balances: bals,
     totals,
@@ -22,6 +24,7 @@ export async function onRequestGet({ env, data }) {
     rate: settings.rate ?? null,
     rate_eur: settings.rate_eur ?? null,
     rate_usd: settings.rate_usd ?? null,
-    settlement: settleILS(bals, users, { PLN: settings.rate, EUR: settings.rate_eur, USD: settings.rate_usd }),
+    rates,
+    settlement: settleILS(bals, users, rates),
   });
 }

@@ -7,12 +7,33 @@ const SUBCATEGORIES = {
   "קניות": ["מתנות", "ביגוד"],
   "אחר": [],
 }; // same as functions/_lib.js
-const SYM = { PLN: "zł", ILS: "₪", EUR: "€", USD: "$" };
+// every currency the app knows (same list as functions/_lib.js); each pot picks its own
+const SYM = {
+  PLN: "zł", ILS: "₪", EUR: "€", USD: "$", GBP: "£", CHF: "CHF", CZK: "Kč", HUF: "Ft", RON: "lei", BGN: "лв",
+  TRY: "₺", GEL: "₾", AED: "AED", THB: "฿", JPY: "¥", CAD: "C$", AUD: "A$", EGP: "E£", JOD: "JD", SEK: "SEK", NOK: "NOK", DKK: "DKK",
+};
+const CUR_NAME = {
+  PLN: "זלוטי", ILS: "שקל", EUR: "יורו", USD: "דולר", GBP: "ליש\"ט", CHF: "פרנק שווייצרי", CZK: "קורונה צ'כית", HUF: "פורינט", RON: "ליי רומני", BGN: "לב בולגרי",
+  TRY: "לירה טורקית", GEL: "לארי גאורגי", AED: "דירהם", THB: "באט תאילנדי", JPY: "ין יפני", CAD: "דולר קנדי", AUD: "דולר אוסטרלי", EGP: "לירה מצרית", JOD: "דינר ירדני", SEK: "כתר שוודי", NOK: "כתר נורווגי", DKK: "כתר דני",
+};
+const CUR_DEFAULT = ["PLN", "ILS", "EUR", "USD"]; // pots made before per-pot currencies
+const rateKey = (c) => (c === "PLN" ? "rate" : "rate_" + c.toLowerCase());
 const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false, SETTINGS = {};
+// this pot's currencies (first = default in the form), and those plus any that already have records
+const potCurs = () => { const l = String(SETTINGS.currencies || "").split(",").filter((c) => SYM[c]); return l.length ? l : CUR_DEFAULT; };
+const defCur = () => potCurs()[0];
+const allCurs = () => [...new Set([...potCurs(), ...EXPENSES.map((e) => e.currency).filter((c) => SYM[c])])];
+// the currency buttons in the form: the pot's currencies (hidden when there is only one)
+function renderCurSeg(extra) {
+  const l = [...new Set([...potCurs(), ...(extra ? [extra] : [])])];
+  const el = $("#currency");
+  el.innerHTML = l.map((c) => `<button type="button" data-currency="${c}" class="${c === state.currency ? "on" : ""}">${CUR_NAME[c]} ${SYM[c]}</button>`).join("");
+  el.classList.toggle("hidden", l.length < 2);
+}
 const state = { kind: "expense", currency: "PLN", payer: null, to: null, category: "אוכל", sub: "", method: "card", parts: [] };
 // Base categories + ones the users created (under "אחר"), "אחר" last.
 function allCategories() {
@@ -215,14 +236,15 @@ function resetForm() {
   state.payer = kittyUsed() ? KITTY : ME.key; // a group that works with a shared kitty: expenses come out of it by default
   state.to = null;
   state.kind = "expense";
-  state.currency = "PLN";
+  state.currency = defCur();
+  renderCurSeg();
   state.method = localStorage.getItem("method_" + ME.key) || "card";
   state.sub = "";
   state.parts = [];
   renderParts();
   renderSubs();
   setSeg($("#kind"), "kind", "expense");
-  setSeg($("#currency"), "currency", "PLN");
+  setSeg($("#currency"), "currency", state.currency);
   setSeg($("#payer"), "payer", state.payer);
   setSeg($("#method"), "method", state.method);
   updateKind();
@@ -250,6 +272,7 @@ function editExpense(e) {
   state.method = e.method;
   state.kind = e.kind === "transfer" && e.to_user === KITTY ? "deposit" : e.kind;
   state.currency = e.currency;
+  renderCurSeg(e.currency);
   setSeg($("#kind"), "kind", state.kind);
   setSeg($("#currency"), "currency", e.currency);
   setSeg($("#payer"), "payer", state.payer);
@@ -527,9 +550,9 @@ const signed = (g, cur) => (g > 0 ? "+" : g < 0 ? "−" : "") + pln(Math.abs(g),
 function depositsToday() {
   if (!kittyUsed()) return "";
   const d = now().date, out = [];
-  for (const c of ["PLN", "EUR", "USD", "ILS"]) {
+  for (const c of allCurs()) {
     const deps = EXPENSES.filter((e) => e.kind === "transfer" && e.to_user === KITTY && e.currency === c && e.date === d);
-    if (!deps.length && c !== "PLN") continue;
+    if (!deps.length && c !== defCur()) continue;
     const by = Object.fromEntries(USERS.map((u) => [u.key, 0]));
     for (const e of deps) if (e.payer in by) by[e.payer] += e.amount_grosz;
     const expect = Math.max(0, ...Object.values(by));
@@ -635,7 +658,7 @@ function renderBanner(b) {
   // paid = own payments + deposits to the shared kitty
   const dep = (c, k) => EXPENSES.filter((e) => e.kind === "transfer" && e.currency === c && e.to_user === KITTY && e.payer === k).reduce((s, e) => s + e.amount_grosz, 0);
   const paid = (c, k) => b.balances[c][k].paid + dep(c, k);
-  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => USERS.some((u) => paid(c, u.key)));
+  const curs = allCurs().filter((c) => USERS.some((u) => paid(c, u.key)));
   const amt = (v) => v ? (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
   // out of pocket for the group: to the kitty + paid directly (card or own cash). Money paid from the kitty is not anyone's again.
   const one = curs.length === 1;
@@ -650,7 +673,7 @@ function renderBanner(b) {
     ${curs.length ? `<div class="sub">כמה כל אחד שם מכיסו (לקופה או ישירות). לחיצה על שם = פירוט.</div><table class="nets"><tr><th></th>${head}</tr>${rows}
       <tr class="tot"><td>סה"כ</td>${totRow}</tr></table>
 ` : '<div class="sub">אין עדיין תשלומים.</div>'}
-    ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
+    ${allCurs().filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
       ? `<div class="next">💰 חסר בקופה <b>${pln(-k, c)}</b></div>`
       : `<div class="sub">💰 בקופה: <b>${pln(k, c)}</b></div>`; }).join("")}
 `;
@@ -938,7 +961,7 @@ async function renderCost() {
     k.left = (k.left || 0) + leftOf(e);
     k.rows.push(e);
   }
-  const curs = ["PLN", "EUR", "USD", "ILS"].filter((c) => by[c]);
+  const curs = allCurs().filter((c) => by[c]);
   // each category opens (tap) to its records: date, amount, who paid, cash/card, place, description
   const line = (e, cur) => `<div class="crow" data-id="${e.id}"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
     <span>${esc(whoPaid(e))}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
@@ -946,7 +969,7 @@ async function renderCost() {
     ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
     <div class="cbtns">${canEdit(e) ? '<button type="button" data-cact="split">פיצול</button>' : ""}${recBtns(e)}</div></div>`;
   const bal = await api(P("/balance"));
-  const dcurs = ["PLN", "EUR", "USD", "ILS"].filter((c) => EXPENSES.some((e) => e.currency === c));
+  const dcurs = allCurs().filter((c) => EXPENSES.some((e) => e.currency === c));
   $("#cost").innerHTML = dcurs.map((c) => contribCard(bal, c)).join("") + (curs.length ? curs.map((cur) => {
     const c = by[cur];
     return `<div class="card"><h3>סה"כ ${pln(c.total, cur)}</h3>${Object.entries(c.cats).sort((a, b) => b[1].total - a[1].total).map(([cat, k]) =>
@@ -977,7 +1000,7 @@ async function renderClose() {
   const b = await api(P("/balance"));
   const ALL = [...USERS, { key: KITTY, name: "💰 קופה משותפת" }];
   const used = (c) => ALL.some((u) => b.balances[c][u.key].paid || b.balances[c][u.key].net);
-  const curs = ["PLN", "EUR", "USD", "ILS"].filter(used);
+  const curs = allCurs().filter(used);
   const amt = (v) => (Math.abs(v) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const doneBtn = (from, to, cur, major) => `<button type="button" class="settle-btn" data-from="${esc(from)}" data-to="${esc(to)}" data-cur="${cur}" data-amt="${major}">בוצע ✓</button>`;
   // 1) per currency: paid / equal share / balance, and who pays whom (no rate needed)
@@ -1000,9 +1023,7 @@ async function renderClose() {
   $("#balanceByCur").innerHTML = (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
   // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
-    ${used("PLN") || b.rate ? `<label><span>שער מוסכם: ₪ לזלוטי אחד</span><input name="rate" inputmode="decimal" placeholder="למשל 0.92" value="${esc(b.rate ?? "")}"></label>` : ""}
-    ${used("EUR") || b.rate_eur ? `<label><span>שער מוסכם: ₪ ליורו אחד</span><input name="rate_eur" inputmode="decimal" placeholder="למשל 3.9" value="${esc(b.rate_eur ?? "")}"></label>` : ""}
-    ${used("USD") || b.rate_usd ? `<label><span>שער מוסכם: ₪ לדולר אחד</span><input name="rate_usd" inputmode="decimal" placeholder="למשל 3.6" value="${esc(b.rate_usd ?? "")}"></label>` : ""}
+    ${allCurs().filter((c) => c !== "ILS" && (used(c) || (b.rates || {})[c])).map((c) => `<label><span>שער מוסכם: ₪ ל${CUR_NAME[c]} אחד (${SYM[c]})</span><input name="${rateKey(c)}" inputmode="decimal" placeholder="כמה ₪ שווה 1 ${SYM[c]}" value="${esc((b.rates || {})[c] ?? "")}"></label>`).join("")}
     <button class="primary" type="submit">חישוב בשקלים</button>`;
   const s = b.settlement;
   if (!s) return ($("#settle").innerHTML = '<div class="sub">לסגירה סופית בשקלים: הזינו שער לכל מטבע.</div>');
@@ -1017,7 +1038,7 @@ function kittyCard() {
   const amt = (v) => (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const how = (e) => (e.method === "cash" ? "cash" : "card");
   const out = [];
-  for (const c of ["PLN", "EUR", "USD", "ILS"]) {
+  for (const c of allCurs()) {
     const rows = EXPENSES.filter((e) => e.currency === c && (e.to_user === KITTY || (e.kind === "transfer" ? e.payer === KITTY : paysOf(e).some((p) => p.u === KITTY))));
     if (!rows.length) continue;
     const deps = rows.filter((e) => e.kind === "transfer" && e.to_user === KITTY);
@@ -1178,10 +1199,13 @@ function renderMembers() {
   $("#members").innerHTML = USERS.map((u) => `<div class="mem">${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : u.role === "editor" ? " · עורך/ת" : ""}${u.key === ME.key ? " (את/ה)" : ""}${adm(u)}</div>`).join("") +
     `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
+  $("#curBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
+  $("#curBtn").textContent = "💱 מטבעות הקופה: " + potCurs().map((c) => SYM[c]).join(" ");
   $("#inviteBtn").classList.toggle("hidden", POT.role !== "owner" || USERS.length >= 6);
   $("#exportLink").href = P("/export");
 }
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
+$("#curBtn").addEventListener("click", () => gateCurrencies());
 // Admin: fix a member's name / take a member out of the pot
 $("#members").addEventListener("click", async (ev) => {
   const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]"), g = ev.target.closest("button[data-mrole]"), pr = ev.target.closest("button[data-mpair]");
@@ -1276,19 +1300,66 @@ function gateName() {
   onGateSubmit(async (fd) => { await api("/api/profile", { method: "PUT", body: { name: fd.get("name") } }); boot(); });
 }
 
+// currency chips: tap to add / remove; the order of tapping is kept (the first is the default)
+function curPicker(sel) {
+  return `<div class="sub">מטבעות (הראשון = ברירת מחדל בטופס):</div>
+    <div class="seg small wrap" id="curPick">${Object.keys(SYM).map((c) => `<button type="button" data-pick="${c}">${CUR_NAME[c]} ${SYM[c]}</button>`).join("")}</div>
+    <input type="hidden" name="currencies" value="${sel.join(",")}"><div class="sub" id="curOrder"></div>`;
+}
+function wireCurPicker() {
+  const inp = gate.querySelector("input[name=currencies]");
+  const draw = () => {
+    const l = inp.value.split(",").filter(Boolean);
+    gate.querySelectorAll("[data-pick]").forEach((b) => b.classList.toggle("on", l.includes(b.dataset.pick)));
+    $("#curOrder").textContent = l.length ? "נבחרו: " + l.map((c, i) => `${CUR_NAME[c]} ${SYM[c]}${i ? "" : " (ברירת מחדל)"}`).join(" · ") : "לא נבחר מטבע";
+  };
+  $("#curPick").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b) return;
+    const l = inp.value.split(",").filter(Boolean), c = b.dataset.pick;
+    inp.value = (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]).join(",");
+    draw();
+  });
+  draw();
+}
+
+// a new pot = a new trip: empty data, its own currencies, members join by one invite link. Old pots stay as they are.
 function gateCreatePot() {
   showGate(`<form class="card">
     <h2>קופה חדשה</h2>
-    <p class="hint">למשל: קרקוב — קבוצה. אחרי היצירה תקבל/י לינק הזמנה אחד לכל החברים.</p>
-    <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40"></label>
+    <p class="hint">לנסיעה חדשה: מתחילה ריקה, הקופות הקודמות נשמרות כמו שהן. אחרי היצירה תקבל לינק הזמנה אחד לכל החברים.</p>
+    <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40" placeholder="למשל: רומא 2027"></label>
+    ${curPicker(["EUR", "ILS"])}
     <button type="submit" class="primary">יצירה</button>
     ${POTS.length ? '<button type="button" id="gateBack">ביטול</button>' : ""}
     <div class="msg"></div></form>`);
+  wireCurPicker();
   $("#gateBack")?.addEventListener("click", () => boot());
   onGateSubmit(async (fd) => {
-    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name") } });
+    if (!fd.get("currencies")) throw new Error("צריך לבחור לפחות מטבע אחד");
+    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name"), currencies: fd.get("currencies") } });
     try { localStorage.setItem("pot", String(pot.id)); } catch {}
-    boot();
+    await boot();
+    gateInviteMembers();
+  });
+}
+
+// change the currencies of the current pot (records already made keep their currency)
+function gateCurrencies() {
+  showGate(`<form class="card">
+    <h2>מטבעות: ${esc(POT.name)}</h2>
+    <p class="hint">רשומות קיימות נשארות במטבע שלהן.</p>
+    ${curPicker(potCurs())}
+    <button type="submit" class="primary">שמירה</button>
+    <button type="button" id="gateBack">ביטול</button>
+    <div class="msg"></div></form>`);
+  wireCurPicker();
+  $("#gateBack").addEventListener("click", () => boot());
+  onGateSubmit(async (fd) => {
+    if (!fd.get("currencies")) throw new Error("צריך לבחור לפחות מטבע אחד");
+    await api(P("/settings"), { method: "PUT", body: { currencies: fd.get("currencies") } });
+    await boot();
+    flash("המטבעות עודכנו ✓");
   });
 }
 

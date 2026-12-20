@@ -158,3 +158,7 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 .potbar button { flex:0 0 auto; width:auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; }
 .potbar button.on { background:#1f3a5f; color:#fff; border-color:#1f3a5f; font-weight:600; }
 .potbar .pairlink { flex:0 0 auto; padding:6px 12px; border-radius:16px; border:1px dashed #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; text-decoration:none; }
+/* currency picker (new pot / pot currencies) */
+#curPick { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+#gate #curPick button { width:auto; flex:0 0 auto; margin:0; padding:6px 10px; font-size:14px; background:#fff; color:inherit; border:1px solid var(--line); }
+#gate #curPick button.on { background:var(--on); color:#fff; border-color:var(--on); }

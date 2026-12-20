@@ -168,3 +168,12 @@ test("documentation-only record: status doc, no pays, counts in no balance", () 
   assert.equal(r["1"].paid, 0);
   assert.equal(r["2"].net, 0);
 });
+
+test("any currency: its own ledger, and settleILS needs its rate", () => {
+  const bals = balances([ex("a", 60, "", "GBP")], users);
+  assert.equal(bals.GBP.a.net, 5000);
+  assert.equal(settleILS(bals, users, {}), null);
+  const s = settleILS(bals, users, { GBP: 4.5 });
+  assert.equal(s.nets.a, 22500);
+  assert.equal(sum(s.nets), 0);
+});
