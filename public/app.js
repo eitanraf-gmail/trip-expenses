@@ -1401,6 +1401,15 @@ async function boot() {
   if (!POTS.length) return INFO.isAdmin ? gateCreatePot() : gateNoAccess();
   let saved = null;
   try { saved = localStorage.getItem("pot"); } catch {}
+  // links from the couple's app: ?pair=1 (show the way back), ?go=private (my one-member pot) / ?go=group (the group pot)
+  const qs = new URLSearchParams(location.search), go = qs.get("go");
+  if (qs.get("pair") === "1") { try { localStorage.setItem("pairLink", "1"); } catch {} }
+  if (go) {
+    const target = go === "private" ? POTS.find((p) => p.members.length === 1 && p.role === "owner")
+      : POTS.slice().sort((x, y) => y.members.length - x.members.length)[0];
+    if (target) { saved = String(target.id); try { localStorage.setItem("pot", saved); } catch {} }
+  }
+  if (qs.has("pair") || go) history.replaceState(null, "", location.pathname);
   POT = POTS.find((p) => String(p.id) === saved) || POTS[0];
   // the header names the pot you are in (and how many are in it); with several pots, a selector switches between them
   $("#potName").textContent = POT.name + ` · 👥 ${POT.members.length}`;
