@@ -86,3 +86,4 @@
 - 2026-12-16: security review (docs/SECURITY.md): Origin check on writes, DEV login bypass blocked off-localhost, CSP + security headers.
 - 2026-12-16: portfolio case study (docs/portfolio, HE+EN, HTML+PDF, demo-data screenshots). README rewritten (bilingual, current setup).
 - 2026-12-20: מראה בלבד (בלי שינוי חישובים/נתונים) – 4 לשוניות (הוספה · רשימה [לפי תאריך/עלות/קבלות] · יומי · סגירה), 'בקרה' בכותרת; תאריך/שימוש/סטטוס/הזמנה/תיאור תחת 'עוד פרטים'; הוסר 'הבא בתור לשלם'; הסברים קוצרו; התקציר רק בלשונית הוספה.
+- 2026-12-20: קישור בכותרת '👥 קבוצה ↗' לאפליקציה הקבוצתית (מראה בלבד).
