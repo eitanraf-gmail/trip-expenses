@@ -1366,6 +1366,7 @@ async function useReceipt(key) {
   if (!pdf) $("#receiptPreview img").src = url;
   $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${url}">${pdf ? "📄 PDF" : "🧾 פתיחת הקובץ"}</a>`;
   $("#pdfName").classList.remove("hidden");
+  if (!scanOn()) { st.textContent = "הקבלה צורפה ✓"; saveDraft(); moreSum(); return; }
   st.textContent = "קורא את הקבלה…";
   try {
     const r = await api(P("/receipts/scan"), { method: "POST", body: { key } });
@@ -1436,13 +1437,13 @@ async function shrink(file) {
 // Every pot scans the receipt. Personal / couple pot (up to 2 members): it fills the whole form, amount included.
 // Group pot: it fills only the details (place, date, category, description) — never the amount or the split;
 // the amount it read is shown for reference only. Its button stays inside "עוד פרטים".
-const scanOn = () => true;
+const scanOn = () => USERS.length <= 2; // group pot: receipt for documentation only, nothing is read
 const scanFull = () => USERS.length <= 2;
 function applyScan() {
   const full = scanFull(), btn = $("#receiptBtn"), prev = $("#receiptPreview");
   if (full) { $("#kind").before(btn); btn.after(prev); }
   else { $("#more summary").after(btn); btn.after(prev); }
-  $("#receiptLabel").textContent = full ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 סריקת קבלה — פרטים בלבד, בלי סכום";
+  $("#receiptLabel").textContent = full ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 קבלה (לתיעוד)";
 }
 
 // ---------- exact location ----------
