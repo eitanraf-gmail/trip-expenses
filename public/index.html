@@ -58,6 +58,10 @@
           <button type="button" data-currency="EUR">יורו €</button>
           <button type="button" data-currency="USD">דולר $</button>
         </div>
+        <div class="row">
+          <label><span>תאריך תשלום</span><input name="date" type="date" required></label>
+          <label><span>שעה</span><input name="time" type="time"></label>
+        </div>
         <label class="amount">
           <span id="amountLabel">סכום</span>
           <input name="amount" inputmode="decimal" placeholder="0.00" required>
@@ -109,10 +113,6 @@
 
         <details id="more" class="more">
           <summary>עוד פרטים: <span id="moreSum"></span></summary>
-        <div class="row">
-          <label><span>תאריך תשלום</span><input name="date" type="date" required></label>
-          <label><span>שעה</span><input name="time" type="time"></label>
-        </div>
         <label class="expense-only"><span>תאריך שימוש (למשל יום הטיסה)</span><input name="use_date" type="date"></label>
         <fieldset class="expense-only">
           <legend>סטטוס תשלום</legend>
