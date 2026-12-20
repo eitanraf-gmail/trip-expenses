@@ -1076,7 +1076,7 @@ async function renderReceipts() {
       ${pdf
         ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
-      ${canEdit(e) && e.kind === "expense" && POTS.length > 1 ? `<div class="rc-actions"><button type="button" data-move="${e.id}">↪ העברה לקופה אחרת</button></div>` : ""}
+      <div class="rc-actions">${recBtns(e)}</div>
     </div>`;
   }).join("");
 }
