@@ -20,6 +20,13 @@ export async function onRequestPut({ request, env, data }) {
     ).bind(data.pot.id, v).run();
     return json({ settings: await getSettings(env, data.pot.id) });
   }
+  // owner/admin: the pot's type — "deposits" (only who put how much in) or "full" (deposits + expenses, receipts)
+  if (body.mode !== undefined) {
+    if (!data.isAdmin && data.role !== "owner") return json({ error: "רק בעל/ת הקופה" }, 403);
+    const mode = body.mode === "deposits" ? "deposits" : "full";
+    await env.DB.prepare("INSERT INTO pot_settings (pot_id, key, value) VALUES (?, 'mode', ?) ON CONFLICT(pot_id, key) DO UPDATE SET value=excluded.value").bind(data.pot.id, mode).run();
+    return json({ settings: await getSettings(env, data.pot.id) });
+  }
   // owner/admin: the trip this pot belongs to (name, country code, dates — free text)
   if (body.trip !== undefined) {
     if (!data.isAdmin && data.role !== "owner") return json({ error: "רק בעל/ת הקופה" }, 403);

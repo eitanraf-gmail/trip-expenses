@@ -59,7 +59,7 @@
         </div>
 
 
-        <fieldset>
+        <fieldset id="payerBox">
           <legend id="payerLegend">מי שילם</legend>
           <div class="seg" id="payer"></div>
           <div class="sub" id="kittyWarn"></div>
@@ -186,7 +186,7 @@
 
     <section id="tab-close" class="tab">
       <div id="balanceByCur"></div>
-      <details class="more"><summary>סגירה סופית בשקלים (לא חובה)</summary>
+      <details class="more" id="ilsBox"><summary>סגירה סופית בשקלים (לא חובה)</summary>
       <form id="rates"></form>
       <div id="settle" class="card"></div>
       </details>
@@ -195,6 +195,7 @@
         <h3>חברי הקופה</h3>
         <div id="members"></div>
         <button type="button" id="inviteBtn">+ הזמנת חברים (לינק אחד לכולם)</button>
+        <button type="button" id="modeBtn" class="hidden">⚙️ אופי הקופה</button>
         <button type="button" id="tripBtn" class="hidden">🧳 נסיעה</button>
         <button type="button" id="curBtn" class="hidden">💱 מטבעות הקופה</button>
         <button type="button" id="newPotBtn" class="hidden">+ קופה חדשה (לנסיעה הבאה)</button>

@@ -169,3 +169,4 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 .tripgrp button { display:block; width:100%; margin:4px 0; text-align:right; }
 #gate .tripgrp button.on { background:var(--on); color:#fff; border-color:var(--on); }
 .curmore { flex:0 0 auto; width:auto; padding:6px 8px; font-size:14px; border:1px dashed var(--line); border-radius:10px; background:#fff; }
+label.radio { display:flex; gap:8px; align-items:center; padding:6px 0; font-size:15px; } label.radio input { width:auto; }

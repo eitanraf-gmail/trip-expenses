@@ -1,5 +1,5 @@
 import { json } from "../../../../_lib.js";
-import { listExpenses, validate } from "../../../../_store.js";
+import { listExpenses, validate, getSettings } from "../../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
   return json({ expenses: await listExpenses(env, data.pot.id, data.user.key) });
@@ -9,6 +9,9 @@ export async function onRequestPost({ request, env, data }) {
   if (data.service) return json({ error: "read only" }, 403);
   const [row, err] = validate(await request.json(), data.users, data.pot.id);
   if (err) return json({ error: err }, 400);
+  // a deposits-only pot takes deposits (and private documentation), not shared expenses
+  if (row.kind === "expense" && row.status !== "doc" && (await getSettings(env, data.pot.id)).mode === "deposits")
+    return json({ error: "קופת הפקדות בלבד — אפשר לרשום רק הפקדות" }, 400);
   const res = await env.DB.prepare(
     `INSERT INTO expenses (pot_id, receipt_key, kind, currency, date, time, place, payer, amount_grosz, share_a, category, sub, leg, use_date, status, booking, method, description, created_by, parts, to_user, pays)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`

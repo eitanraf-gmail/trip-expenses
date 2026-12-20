@@ -186,6 +186,17 @@ let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = fals
 // this pot's currencies (first = default in the form), and those plus any that already have records
 const potCurs = () => { const l = String(SETTINGS.currencies || "").split(",").filter(isCur); return l.length ? l : CUR_DEFAULT; };
 const defCur = () => potCurs()[0];
+// pot type: "deposits" = only who put how much into the kitty (no shared expenses); "full" = deposits + expenses + receipts
+const depMode = () => SETTINGS.mode === "deposits";
+const MODE_NAME = { deposits: "💰 הפקדות בלבד", full: "🧾 הפקדות + מעקב הוצאות וקבלות" };
+// the form follows the pot type: deposits-only shows "deposit" and "📝 documentation only (me)", no transfers
+function applyMode() {
+  const d = depMode();
+  $("#kind [data-kind=transfer]").classList.toggle("hidden", d);
+  $("#kind [data-kind=expense]").textContent = d ? "📝 תיעוד בלבד (רק אני)" : "הוצאה";
+  $("#kind [data-kind=deposit]").textContent = d ? "💰 הפקדה לקופה" : "הפקדה לקופה";
+  $("#kind").prepend($(d ? "#kind [data-kind=deposit]" : "#kind [data-kind=expense]"));
+}
 const allCurs = () => [...new Set([...potCurs(), ...EXPENSES.map((e) => e.currency).filter(isCur)])];
 // the currency buttons in the form: the pot's currencies (hidden when there is only one)
 function renderCurSeg(extra) {
@@ -320,6 +331,10 @@ function setSeg(container, attr, value) {
 // kind: expense | deposit (member -> shared kitty; stored as a transfer to KITTY) | transfer (member -> member)
 function updateKind() {
   const tr = state.kind === "transfer", dep = state.kind === "deposit";
+  // deposits-only pot: an "expense" is private documentation only — no payer to choose
+  const docOnly = depMode() && state.kind === "expense";
+  if (docOnly && state.payer !== DOC) { state.payer = DOC; setSeg($("#payer"), "payer", DOC); }
+  $("#payerBox").classList.toggle("hidden", docOnly);
   document.querySelectorAll(".expense-only").forEach((el) => el.classList.toggle("hidden", tr || dep));
   document.querySelectorAll(".transfer-only").forEach((el) => el.classList.toggle("hidden", !tr));
   $("#methodWrap").classList.toggle("hidden", tr || multiOn);
@@ -402,7 +417,7 @@ function resetForm() {
   showPicked();
   state.payer = kittyUsed() ? KITTY : ME.key; // a group that works with a shared kitty: expenses come out of it by default
   state.to = null;
-  state.kind = "expense";
+  state.kind = depMode() ? "deposit" : "expense";
   state.currency = defCur();
   renderCurSeg();
   state.method = localStorage.getItem("method_" + ME.key) || "card";
@@ -410,7 +425,7 @@ function resetForm() {
   state.parts = [];
   renderParts();
   renderSubs();
-  setSeg($("#kind"), "kind", "expense");
+  setSeg($("#kind"), "kind", state.kind);
   setSeg($("#currency"), "currency", state.currency);
   setSeg($("#payer"), "payer", state.payer);
   setSeg($("#method"), "method", state.method);
@@ -1187,6 +1202,8 @@ async function renderClose() {
       ${contribCard(b, c, true)}
       ${tr.length ? `<div class="sub">${tr.length} העברות מאזנות:</div>${tr.join("")}` : '<div class="bal">מאוזן</div>'}</div>`;
   }).join("");
+  $("#ilsBox").classList.toggle("hidden", depMode());
+  if (depMode()) return ($("#balanceByCur").innerHTML = depositsCards());
   $("#balanceByCur").innerHTML = (curs.length ? perCur : '<p class="hint">אין עדיין תשלומים.</p>');
   // 2) optional: everything in shekels at agreed rates (fewer transfers, for the final closing)
   $("#rates").innerHTML = `
@@ -1200,6 +1217,25 @@ async function renderClose() {
         ${doneBtn(t.from, t.to, "ILS", t.ils)}</div></div>`).join("")
     : '<div class="bal">מאוזן — אין העברות</div>') + `<div class="sub">יתרה של כל אחד בשקלים:</div>` + nets;
 }
+// deposits-only pot: per currency, what each member put in and how far from an equal share (the average)
+function depositsCards() {
+  const amt = (v) => (Math.abs(v) / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const deps = EXPENSES.filter((e) => e.kind === "transfer" && e.to_user === KITTY);
+  const curs = allCurs().filter((c) => deps.some((e) => e.currency === c));
+  if (!curs.length) return '<p class="hint">אין עדיין הפקדות.</p>';
+  return curs.map((c) => {
+    const by = Object.fromEntries(USERS.map((u) => [u.key, 0]));
+    for (const e of deps) if (e.currency === c && e.payer in by) by[e.payer] += e.amount_grosz;
+    const tot = Object.values(by).reduce((a, b) => a + b, 0), avg = tot / USERS.length;
+    const rows = USERS.map((u) => { const d = Math.round(by[u.key] - avg);
+      return `<tr class="${u.key === ME.key ? "me" : ""}"><td>${esc(u.name)}</td><td><b>${amt(by[u.key])}</b></td>
+        <td class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}">${d > 0 ? "מעל " + amt(d) : d < 0 ? "חסר " + amt(d) : "שווה ✓"}</td></tr>`; }).join("");
+    return `<div class="card"><h3>💰 הפקדות · ${sym(c)} · סה"כ ${pln(tot, c)}</h3>
+      <div class="sub">חסר / מעל = לעומת חלק שווה (${pln(Math.round(avg), c)} לכל אחד)</div>
+      <table class="nets"><tr><th></th><th>הפקיד</th><th>מול חלק שווה</th></tr>${rows}</table></div>`;
+  }).join("");
+}
+
 // Shared kitty summary per currency: who deposited (cash/card), what it was spent on, and the cash that should be left
 function kittyCard() {
   const amt = (v) => (v / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1369,6 +1405,8 @@ function renderMembers() {
   $("#curBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
   $("#delPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#tripBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
+  $("#modeBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
+  $("#modeBtn").textContent = "⚙️ אופי הקופה: " + MODE_NAME[depMode() ? "deposits" : "full"];
   $("#tripBtn").textContent = "🧳 נסיעה: " + tripLabel(POT);
   $("#restorePotBtn").classList.add("hidden");
   if (INFO.isAdmin) api("/api/pots").then((r) => $("#restorePotBtn").classList.toggle("hidden", !r.pots.length)).catch(() => {});
@@ -1379,6 +1417,7 @@ function renderMembers() {
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
 $("#curBtn").addEventListener("click", () => gateCurrencies());
 $("#tripBtn").addEventListener("click", () => gateTrip());
+$("#modeBtn").addEventListener("click", () => gateMode());
 // admin: delete the current pot (soft — hidden from all members, data kept, can be restored)
 $("#delPotBtn").addEventListener("click", async () => {
   const typed = prompt(`מחיקת הקופה "${POT.name}" — היא תיעלם אצל כל החברים (הנתונים נשמרים ואפשר לשחזר).\nלאישור הקלד את שם הקופה:`);
@@ -1522,6 +1561,7 @@ function gateCreatePot() {
     ${tripFields(null)}
     <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40" placeholder="למשל: רומא — קבוצה / רומא — פרטי"></label>
     ${curPicker(["EUR", "ILS", "USD"])}
+    ${modeFields("full")}
     <button type="submit" class="primary">יצירה</button>
     ${POTS.length ? '<button type="button" id="gateBack">ביטול</button>' : ""}
     <div class="msg"></div></form>`);
@@ -1531,7 +1571,7 @@ function gateCreatePot() {
   onGateSubmit(async (fd) => {
     if (!fd.get("currencies")) throw new Error("צריך לבחור לפחות מטבע אחד");
     const t = tripFrom(fd);
-    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name"), currencies: fd.get("currencies"), ...t } });
+    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name"), currencies: fd.get("currencies"), mode: fd.get("mode"), ...t } });
     try { localStorage.setItem("pot", String(pot.id)); } catch {}
     await boot();
     gateInviteMembers();
@@ -1593,6 +1633,24 @@ function gateTrip() {
   $("#gateBack").addEventListener("click", () => boot());
   onGateSubmit(async (fd) => {
     await api(P("/settings"), { method: "PUT", body: tripFrom(fd) });
+    await boot(); flash("נשמר ✓");
+  });
+}
+
+// pot type choice (radio)
+function modeFields(cur) {
+  return `<div class="sub">אופי הקופה:</div>${Object.entries(MODE_NAME).map(([k, v]) => `<label class="radio"><input type="radio" name="mode" value="${k}" ${k === cur ? "checked" : ""}> ${v}</label>`).join("")}
+    <div class="sub">בהפקדות בלבד רושמים רק כמה כל אחד הכניס לקופה. תיעוד פרטי וקבלות נשארים רק למי שרשם.</div>`;
+}
+function gateMode() {
+  showGate(`<form class="card"><h2>אופי הקופה: ${esc(POT.name)}</h2>
+    ${modeFields(depMode() ? "deposits" : "full")}
+    <p class="hint">רשומות קיימות לא נמחקות.</p>
+    <button type="submit" class="primary">שמירה</button>
+    <button type="button" id="gateBack">ביטול</button><div class="msg"></div></form>`);
+  $("#gateBack").addEventListener("click", () => boot());
+  onGateSubmit(async (fd) => {
+    await api(P("/settings"), { method: "PUT", body: { mode: fd.get("mode") } });
     await boot(); flash("נשמר ✓");
   });
 }
@@ -1767,6 +1825,7 @@ async function boot() {
     `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>` +
     `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>` +
     `<button type="button" data-payer="${DOC}">📝 תיעוד בלבד (רק אני רואה, לא נספר)</button>`;
+  applyMode();
   resetForm();
   renderMembers();
   setDayBtn();
