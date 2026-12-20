@@ -47,6 +47,13 @@
           <button type="button" data-kind="deposit">הפקדה לקופה</button>
           <button type="button" data-kind="transfer">העברה בין חברים</button>
         </div>
+        <fieldset class="datebox">
+          <div class="row">
+            <label><span>תאריך</span><input name="date" type="date" required></label>
+            <label><span>שעה (לא חובה)</span><input name="time" type="time"></label>
+          </div>
+          <div class="picked" id="datePicked"></div>
+        </fieldset>
         <label class="amount">
           <span id="amountLabel">סכום</span>
           <input name="amount" inputmode="decimal" placeholder="0.00" required>
@@ -108,14 +115,6 @@
           </div>
         </div>
         <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
-        <fieldset>
-          <legend>תאריך</legend>
-          <div class="row">
-            <label><span>תאריך</span><input name="date" type="date" required></label>
-            <label><span>שעה (לא חובה)</span><input name="time" type="time"></label>
-          </div>
-          <div class="picked" id="datePicked"></div>
-        </fieldset>
         <fieldset class="expense-only">
           <legend>מי השתתף</legend>
           <div class="seg" id="parts"></div>

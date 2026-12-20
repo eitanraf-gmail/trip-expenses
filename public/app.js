@@ -2007,9 +2007,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 function moreSum() {
   const f = $("#form"), el = $("#moreSum");
   if (!el) return;
-  const d = f.date.value === now().date ? "היום" : fmtD(f.date.value);
   const ps = state.kind === "expense" ? (state.parts?.length ? `${state.parts.length} משתתפים` : "כולם") : "";
-  el.textContent = [d, ps, f.receipt_key.value && "🧾 קבלה", f.description.value && "תיאור"].filter(Boolean).join(" · ");
+  el.textContent = [ps, f.receipt_key.value && "🧾 קבלה", f.description.value && "תיאור"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
 
