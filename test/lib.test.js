@@ -184,3 +184,9 @@ test("any ISO currency (not in the symbol list) gets its own ledger", () => {
   assert.ok(bals.KES);
   assert.equal(settleILS(bals, users, { XOF: 0.006 }).nets.a, 30);
 });
+
+test("parseScan keeps the printed address and any ISO currency", () => {
+  const s = parseScan('{"amount":"12,50","currency":"czk","place":"Pekárna","address":"Karlova 5,  Praha"}');
+  assert.equal(s.currency, "CZK");
+  assert.equal(s.address, "Karlova 5, Praha");
+});

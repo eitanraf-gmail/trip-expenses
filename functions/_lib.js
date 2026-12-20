@@ -316,9 +316,11 @@ export function parseScan(text) {
   else if (cur === "ILS" || cur === "NIS" || cur === "₪") out.currency = "ILS";
   else if (cur === "EUR" || cur === "€" || cur === "EURO") out.currency = "EUR";
   else if (cur === "USD" || cur === "$" || cur === "US$") out.currency = "USD";
+  else if (/^[A-Z]{3}$/.test(cur)) out.currency = cur;
   if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
   if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
   if (o.place) out.place = String(o.place).slice(0, 100);
+  if (o.address) out.address = String(o.address).replace(/\s+/g, " ").trim().slice(0, 120);
   if (SCAN_CATEGORIES.includes(o.category)) {
     out.category = o.category;
     if ((SUBCATEGORIES[o.category] || []).includes(o.sub)) out.sub = o.sub;

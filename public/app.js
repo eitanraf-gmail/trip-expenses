@@ -1357,10 +1357,13 @@ function applyScan() {
 
 // ---------- exact location ----------
 // GPS saved with the record → a map link to the exact spot; without GPS, the place name is a map search
-const mapUrl = (e) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.geo || [e.place, POT && COUNTRIES[POT.trip ? POT.country : "PL"]?.[0]].filter(Boolean).join(" "));
+// with an address from the receipt the search is exact; a bare name gets the trip's country added
+const mapUrl = (e) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.geo ||
+  (String(e.place).includes(" · ") ? e.place.replace(" · ", ", ") : [e.place, POT && COUNTRIES[POT.trip ? POT.country : "PL"]?.[0]].filter(Boolean).join(" ")));
 function placeHtml(e) {
   if (!e.place && !e.geo) return "";
-  return `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍${e.place ? " " + esc(e.place) : " מיקום"}</a>`;
+  // shown: the name only; the link searches name + address
+  return `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍${e.place ? " " + esc(e.place.split(" · ")[0]) : " מיקום"}</a>`;
 }
 function showGeo() {
   const v = $("#form").geo.value;
@@ -1427,7 +1430,8 @@ function fillFromScan(s, withAmount = true) {
   if (withAmount && isCur(s.currency)) { state.currency = s.currency; renderCurSeg(s.currency); }
   if (s.date) { f.date.value = s.date; showPicked(); }
   if (s.time) f.time.value = s.time;
-  if (s.place) f.place.value = s.place;
+  // name + the address printed on the receipt → the map link finds the exact shop, no GPS needed
+  if (s.place || s.address) f.place.value = [s.place, s.address].filter(Boolean).join(" · ").slice(0, 100);
   if (s.description) f.description.value = s.description;
   if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); state.sub = s.sub || ""; renderSubs(); }
   updateKind();

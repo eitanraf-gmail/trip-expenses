@@ -25,6 +25,7 @@ Return ONLY a JSON object, no other text:
  "date": "YYYY-MM-DD" or null,
  "time": "HH:MM" or null,
  "place": shop/restaurant name or null,
+ "address": the shop's street address as printed (street, number, city) or null,
  "category": one of ["אוכל","מסעדה","תחבורה","אטרקציות","קניות","אחר"],
  "sub": optional sub-type, one of: אוכל→[סופר,מאפייה] מסעדה→[ארוחה,קפה,בר] תחבורה→[מונית/Bolt,רכבת,תחבורה ציבורית,השכרת רכב] אטרקציות→[כניסה,סיור] קניות→[מתנות,ביגוד], or null,
  "description": up to 6 words in Hebrew describing what was bought}
