@@ -787,6 +787,7 @@ async function boot() {
     return showGate(`<div class="card"><h2>אין חיבור</h2><p>${esc(e.message)}</p></div>`);
   }
   $("#who").textContent = INFO.me ? INFO.me.name : "";
+  $("#privLink")?.classList.toggle("hidden", !INFO.isAdmin); // the admin's private pot lives in the group app
   const invite = new URLSearchParams(location.search).get("invite");
   if (invite) return gateInvite(invite).catch((e) => showGate(`<div class="card"><p>שגיאה: ${esc(e.message)}</p></div>`));
   if (!INFO.me) return INFO.isAdmin ? gateName() : gateNoAccess();
