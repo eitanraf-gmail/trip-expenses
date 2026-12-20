@@ -6,10 +6,10 @@ export async function onRequest(context) {
   const { env, data, params, request } = context;
   const potId = Number(params.pot);
   if (!Number.isInteger(potId)) return json({ error: "not found" }, 404);
-  const pot = await env.DB.prepare("SELECT id, name, created_by FROM pots WHERE id = ?").bind(potId).first();
+  await ensureSchema(env);
+  const pot = await env.DB.prepare("SELECT id, name, created_by FROM pots WHERE id = ? AND deleted = 0").bind(potId).first();
   if (!pot) return json({ error: "not found" }, 404);
 
-  await ensureSchema(env);
   const members = await potMembers(env, potId);
   const mine = data.me && members.find((m) => m.key === String(data.me.id));
   if (!mine && !data.service) return json({ error: "אין לך גישה לקופה הזו" }, 403);
@@ -75,6 +75,7 @@ function describe(method, rest, service) {
   if (rest === "/admin") return "ניהול (מנהל)";
   if (rest === "/settings") return "עדכון שער סגירה";
   if (rest === "/invites" && method === "POST") return "יצירת לינק הזמנה";
+  if (rest === "" && method === "DELETE") return "מחיקת הקופה (מנהל)";
   return `${method} ${rest}`;
 }
 

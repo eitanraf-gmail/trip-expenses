@@ -1,5 +1,20 @@
 import { json, CURRENCIES } from "../../_lib.js";
-import { cleanName } from "../../_store.js";
+import { cleanName, ensureSchema } from "../../_store.js";
+
+// Admin: deleted pots (to restore) — GET /api/pots?deleted=1 ; restore — PATCH { id }
+export async function onRequestGet({ request, env, data }) {
+  if (!data.isAdmin) return json({ error: "רק מנהל" }, 403);
+  await ensureSchema(env);
+  const { results } = await env.DB.prepare("SELECT id, name FROM pots WHERE deleted = 1 ORDER BY id DESC").all();
+  return json({ pots: results });
+}
+export async function onRequestPatch({ request, env, data }) {
+  if (!data.isAdmin) return json({ error: "רק מנהל" }, 403);
+  const { id } = await request.json();
+  await ensureSchema(env);
+  const r = await env.DB.prepare("UPDATE pots SET deleted = 0 WHERE id = ? AND deleted = 1").bind(Number(id)).run();
+  return r.meta.changes ? json({ restored: Number(id) }) : json({ error: "not found" }, 404);
+}
 
 // Create a pot. Only admins (ADMIN_EMAIL) — the creator becomes owner (position 0).
 export async function onRequestPost({ request, env, data }) {

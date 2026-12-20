@@ -9,7 +9,7 @@ async function load(env, token, meId) {
             (SELECT COUNT(*) FROM members m WHERE m.pot_id = i.pot_id) AS member_count,
             (SELECT COUNT(*) FROM members m WHERE m.pot_id = i.pot_id AND m.user_id = ?2) AS is_member
      FROM invites i JOIN pots p ON p.id = i.pot_id JOIN users u ON u.id = i.created_by
-     WHERE i.token = ?1`
+     WHERE i.token = ?1 AND p.deleted = 0`
   ).bind(token, meId ?? 0).first();
 }
 

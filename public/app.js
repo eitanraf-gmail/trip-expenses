@@ -1200,12 +1200,33 @@ function renderMembers() {
     `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#curBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
+  $("#delPotBtn").classList.toggle("hidden", !INFO.isAdmin);
+  $("#restorePotBtn").classList.add("hidden");
+  if (INFO.isAdmin) api("/api/pots").then((r) => $("#restorePotBtn").classList.toggle("hidden", !r.pots.length)).catch(() => {});
   $("#curBtn").textContent = "💱 מטבעות הקופה: " + potCurs().map((c) => SYM[c]).join(" ");
   $("#inviteBtn").classList.toggle("hidden", POT.role !== "owner" || USERS.length >= 6);
   $("#exportLink").href = P("/export");
 }
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
 $("#curBtn").addEventListener("click", () => gateCurrencies());
+// admin: delete the current pot (soft — hidden from all members, data kept, can be restored)
+$("#delPotBtn").addEventListener("click", async () => {
+  const typed = prompt(`מחיקת הקופה "${POT.name}" — היא תיעלם אצל כל החברים (הנתונים נשמרים ואפשר לשחזר).\nלאישור הקלד את שם הקופה:`);
+  if (typed == null) return;
+  if (typed.trim() !== POT.name) return alert("השם לא תואם — הקופה לא נמחקה");
+  try { await api(P(""), { method: "DELETE", body: { name: typed.trim() } }); try { localStorage.removeItem("pot"); } catch {} await boot(); flash("הקופה נמחקה"); }
+  catch (e) { alert(e.message); }
+});
+$("#restorePotBtn").addEventListener("click", async () => {
+  const { pots } = await api("/api/pots");
+  showGate(`<div class="card"><h2>שחזור קופה</h2>${pots.map((p) => `<button type="button" data-restore="${p.id}">♻️ ${esc(p.name)}</button>`).join("")}
+    <button type="button" id="gateBack">ביטול</button><div class="msg"></div></div>`);
+  $("#gateBack").addEventListener("click", () => boot());
+  gate.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api("/api/pots", { method: "PATCH", body: { id: Number(b.dataset.restore) } }); try { localStorage.setItem("pot", b.dataset.restore); } catch {} await boot(); flash("הקופה שוחזרה ✓"); }
+    catch (e) { gateError(e); }
+  }));
+});
 // Admin: fix a member's name / take a member out of the pot
 $("#members").addEventListener("click", async (ev) => {
   const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]"), g = ev.target.closest("button[data-mrole]"), pr = ev.target.closest("button[data-mpair]");

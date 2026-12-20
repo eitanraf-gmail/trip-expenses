@@ -16,9 +16,10 @@ export async function potMembers(env, potId) {
 }
 
 export async function myPots(env, userId) {
+  await ensureSchema(env);
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.name, m.role FROM members m JOIN pots p ON p.id = m.pot_id
-     WHERE m.user_id = ? ORDER BY p.id DESC`
+     WHERE m.user_id = ? AND p.deleted = 0 ORDER BY p.id DESC`
   ).bind(userId).all();
   for (const p of results) p.members = await potMembers(env, p.id);
   return results;
@@ -36,6 +37,12 @@ export async function ensureSchema(env) {
   }
   if (!results.some((c) => c.name === "status")) {
     try { await env.DB.prepare("ALTER TABLE expenses ADD COLUMN status TEXT NOT NULL DEFAULT 'paid'").run(); }
+    catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
+  }
+  // pots: soft delete (admin) — hidden from everyone, data kept, can be restored
+  const pcols = (await env.DB.prepare("PRAGMA table_info(pots)").all()).results;
+  if (!pcols.some((c) => c.name === "deleted")) {
+    try { await env.DB.prepare("ALTER TABLE pots ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0").run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
   }
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS events (

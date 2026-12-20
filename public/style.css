@@ -162,3 +162,4 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 #curPick { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
 #gate #curPick button { width:auto; flex:0 0 auto; margin:0; padding:6px 10px; font-size:14px; background:#fff; color:inherit; border:1px solid var(--line); }
 #gate #curPick button.on { background:var(--on); color:#fff; border-color:var(--on); }
+#delPotBtn { color:#b42318; border-color:#e8b4b0; }
