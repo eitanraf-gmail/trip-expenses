@@ -458,9 +458,17 @@ async function renderReceipts() {
       ${pdf
         ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
+      <div class="rc-actions"><button type="button" data-redit="${e.id}">✏️ עריכה</button></div>
     </div>`;
   }).join("");
 }
+// edit a record straight from its receipt
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-redit]");
+  if (!b) return;
+  const e = EXPENSES.find((x) => x.id === Number(b.dataset.redit));
+  if (e) editExpense(e);
+});
 $("#receipts").addEventListener("click", async (ev) => {
   const rm = ev.target.closest("[data-rmfile]");
   if (rm) {
