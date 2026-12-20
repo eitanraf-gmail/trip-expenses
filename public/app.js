@@ -1340,6 +1340,16 @@ async function shrink(file) {
   }
 }
 
+// Personal / couple pot (up to 2 members): the receipt is scanned and fills the form, its button at the top.
+// Group pot: the receipt is documentation only (no reading), inside "עוד פרטים".
+const scanOn = () => USERS.length <= 2;
+function applyScan() {
+  const on = scanOn(), btn = $("#receiptBtn"), prev = $("#receiptPreview");
+  if (on) { $("#kind").before(btn); btn.after(prev); }
+  else { $("#more summary").after(btn); btn.after(prev); }
+  $("#receiptLabel").textContent = on ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 קבלה (לתיעוד)";
+}
+
 // Three sources for the same receipt: camera, gallery (Android's photo picker — includes Google Photos), file / PDF
 for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
 async function onReceipt(file) {
@@ -1354,18 +1364,20 @@ async function onReceipt(file) {
   if (isPdf) $("#pdfName").textContent = "📄 " + file.name;
   else $("#receiptPreview img").src = URL.createObjectURL(blob);
   const st = $("#scanStatus");
-  st.textContent = "מעלה…";
+  st.textContent = scanOn() ? "מעלה וקורא את הקבלה…" : "מעלה…";
   try {
     const headers = { "content-type": blob.type || "image/jpeg" };
     if (DEV_AS) headers["x-dev-as"] = DEV_AS;
-    const res = await fetch(P("/receipts") + "?scan=0", { method: "POST", headers, body: blob }); // documentation only: nothing is read into the form
+    const res = await fetch(P("/receipts") + (scanOn() ? "" : "?scan=0"), { method: "POST", headers, body: blob }); // group pot: documentation only
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
     // Let the user open what was stored, before saving the record
     $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
     $("#pdfName").classList.remove("hidden");
-    st.textContent = "הקבלה צורפה ✓";
+    if (!scanOn()) st.textContent = "הקבלה צורפה ✓";
+    else if (r.scan) { fillFromScan(r.scan); st.textContent = "מולא מהקבלה ✓ — בדוק את הסכום ושמור"; }
+    else st.textContent = "הקבלה נשמרה, אבל לא הצלחתי לקרוא אותה — מלא ידנית" + (r.error ? ` (${String(r.error).slice(0, 120)})` : "");
     moreSum();
   } catch (e) {
     st.textContent = "שגיאה בהעלאה: " + e.message;
@@ -1375,7 +1387,7 @@ async function onReceipt(file) {
 function fillFromScan(s) {
   const f = $("#form");
   if (s.amount) f.amount.value = s.amount.toFixed(2);
-  if (s.currency) { state.currency = s.currency; setSeg($("#currency"), "currency", s.currency); }
+  if (isCur(s.currency)) { state.currency = s.currency; renderCurSeg(s.currency); }
   if (s.date) { f.date.value = s.date; showPicked(); }
   if (s.time) f.time.value = s.time;
   if (s.place) f.place.value = s.place;
@@ -1826,6 +1838,7 @@ async function boot() {
     `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>` +
     `<button type="button" data-payer="${DOC}">📝 תיעוד בלבד (רק אני רואה, לא נספר)</button>`;
   applyMode();
+  applyScan();
   resetForm();
   renderMembers();
   setDayBtn();
