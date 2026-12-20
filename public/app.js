@@ -1365,7 +1365,16 @@ function placeHtml(e) {
   // shown: the name only; the link searches name + address
   return `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍${e.place ? " " + esc(e.place.split(" · ")[0]) : " מיקום"}</a>`;
 }
+// under the place field: a live link to the map for what is written there (or the saved GPS point)
+function showPlaceMap() {
+  const f = $("#form"), e = { place: f.place.value.trim(), geo: f.geo.value };
+  $("#placeMap").innerHTML = e.place || e.geo
+    ? `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍 פתיחה במפה ↗</a>${e.place.includes(" · ") ? " · לפי הכתובת שבקבלה" : ""}`
+    : "📍 בסריקת קבלה המקום והכתובת ימולאו כאן";
+}
+$("#form").place.addEventListener("input", showPlaceMap);
 function showGeo() {
+  showPlaceMap();
   const v = $("#form").geo.value;
   $("#geoInfo").innerHTML = v ? `<a target="_blank" rel="noopener" href="${mapUrl({ geo: v })}">נשמר ✓ — לפתיחה במפה</a> · <a href="#" id="geoClear">הסרה</a>` : "";
   // the GPS button is off for good (asking for location brings up Android's overlay warning); a GPS point saved earlier still shows
@@ -1471,6 +1480,7 @@ function fillFromScan(s, withAmount = true) {
   if (s.time) f.time.value = s.time;
   // name + the address printed on the receipt → the map link finds the exact shop, no GPS needed
   if (s.place || s.address) f.place.value = [s.place, s.address].filter(Boolean).join(" · ").slice(0, 100);
+  showPlaceMap();
   if (s.description) f.description.value = s.description;
   if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); state.sub = s.sub || ""; renderSubs(); }
   updateKind();
