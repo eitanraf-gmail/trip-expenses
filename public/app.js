@@ -918,6 +918,6 @@ function moreSum() {
   const f = $("#form"), el = $("#moreSum");
   if (!el) return;
   const st = { paid: "", unpaid: "לא שולם", due: "צריך לשלם" }[state.status] || "";
-  el.textContent = [st, f.booking.value && "הזמנה: " + f.booking.value, f.use_date.value && "שימוש", f.description.value && "תיאור"].filter(Boolean).join(" · ");
+  el.textContent = [st, f.booking.value && "הזמנה: " + f.booking.value, f.use_date.value && "שימוש"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
