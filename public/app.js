@@ -12,7 +12,7 @@ const $ = (s) => document.querySelector(s);
 const pln = (g, cur = "PLN") => (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false;
+let ME, USERS, EXPENSES = [], POT = null, POTS = [], INFO = null, PREVIEW = false, SETTINGS = {};
 const state = { kind: "expense", currency: "PLN", payer: null, to: null, category: "אוכל", sub: "", method: "card", parts: [] };
 // Base categories + ones the users created (under "אחר"), "אחר" last.
 function allCategories() {
@@ -1171,8 +1171,10 @@ async function renameMe() {
 }
 document.addEventListener("click", (e) => { if (e.target.closest("#who, [data-rename]")) renameMe(); });
 
+// members who see the "💑" button to the couple's app (set by the admin)
+const pairSet = () => new Set(String(SETTINGS.pair_users || "").split(",").filter(Boolean));
 function renderMembers() {
-  const adm = (u) => INFO.isAdmin ? ` <button type="button" class="mini" data-mrename="${esc(u.key)}">שם</button>${u.role === "owner" ? "" : ` <button type="button" class="mini${u.role === "editor" ? " on" : ""}" data-mrole="${esc(u.key)}">${u.role === "editor" ? "✓ עורך/ת" : "הרשאת עריכה"}</button>`}${u.key === ME.key ? "" : ` <button type="button" class="mini danger" data-mremove="${esc(u.key)}">הסרה</button>`}` : "";
+  const adm = (u) => INFO.isAdmin ? ` <button type="button" class="mini" data-mrename="${esc(u.key)}">שם</button>${u.role === "owner" ? "" : ` <button type="button" class="mini${u.role === "editor" ? " on" : ""}" data-mrole="${esc(u.key)}">${u.role === "editor" ? "✓ עורך/ת" : "הרשאת עריכה"}</button>`}${u.key === ME.key ? "" : ` <button type="button" class="mini${pairSet().has(u.key) ? " on" : ""}" data-mpair="${esc(u.key)}">${pairSet().has(u.key) ? "✓ 💑" : "💑"}</button> <button type="button" class="mini danger" data-mremove="${esc(u.key)}">הסרה</button>`}` : "";
   $("#members").innerHTML = USERS.map((u) => `<div class="mem">${esc(u.name)}${u.role === "owner" ? " · בעל/ת הקופה" : u.role === "editor" ? " · עורך/ת" : ""}${u.key === ME.key ? " (את/ה)" : ""}${adm(u)}</div>`).join("") +
     `<button type="button" class="rename" data-rename>✏️ שינוי השם שלי</button>`;
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
@@ -1182,7 +1184,14 @@ function renderMembers() {
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
 // Admin: fix a member's name / take a member out of the pot
 $("#members").addEventListener("click", async (ev) => {
-  const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]"), g = ev.target.closest("button[data-mrole]");
+  const r = ev.target.closest("button[data-mrename]"), d = ev.target.closest("button[data-mremove]"), g = ev.target.closest("button[data-mrole]"), pr = ev.target.closest("button[data-mpair]");
+  if (pr) {
+    const set = pairSet(), k = pr.dataset.mpair;
+    set.has(k) ? set.delete(k) : set.add(k);
+    try { SETTINGS = (await api(P("/settings"), { method: "PUT", body: { pair_users: [...set].join(",") } })).settings; renderMembers(); flash(set.has(k) ? `ל${nameOf(k)} יופיע כפתור 💑` : `הכפתור 💑 הוסר אצל ${nameOf(k)}`); }
+    catch (e) { alert(e.message); }
+    return;
+  }
   if (g) {
     const u = USERS.find((x) => x.key === g.dataset.mrole);
     const toEditor = u.role !== "editor";
@@ -1401,7 +1410,8 @@ async function boot() {
   const bar = $("#potBar");
   // the couple's pot in the original app (separate site, its own login): shown to the admin, and to whoever opened ?pair=1 once
   if (new URLSearchParams(location.search).get("pair") === "1") { try { localStorage.setItem("pairLink", "1"); } catch {} }
-  let pair = INFO.isAdmin;
+  try { SETTINGS = (await api(P("/settings"))).settings || {}; } catch { SETTINGS = {}; }
+  let pair = INFO.isAdmin || String(SETTINGS.pair_users || "").split(",").includes(String(INFO.me.id));
   try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
   bar.classList.toggle("hidden", POTS.length < 2 && !pair);
   bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
