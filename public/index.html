@@ -17,6 +17,7 @@
   <header>
     <div class="title">קופה משותפת<span id="potName"></span></div>
     <div class="who"><select id="potSel" class="hidden" aria-label="בחירת קופה"></select> <button type="button" id="who" class="who-btn" title="שינוי השם שלי"></button>
+      <button type="button" id="ctlBtn" class="who-btn" title="יומן פעולות">בקרה</button>
       <a id="logout" class="logout" href="/cdn-cgi/access/logout">יציאה</a></div>
   </header>
 
@@ -29,12 +30,9 @@
 
   <nav class="tabs" role="tablist">
     <button data-tab="add" class="active">הוספה</button>
-    <button data-tab="daily">יומי</button>
     <button data-tab="list">רשימה</button>
-    <button data-tab="cost">עלות</button>
+    <button data-tab="daily">יומי</button>
     <button data-tab="close">סגירה</button>
-    <button data-tab="log">בקרה</button>
-    <button data-tab="receipts">קבלות</button>
   </nav>
 
   <main>
@@ -45,7 +43,7 @@
         <input type="hidden" name="receipt_key">
         <label class="receipt-btn" id="receiptBtn">
           <input type="file" id="receiptFile" accept="image/*,application/pdf,.pdf" hidden>
-          <span id="receiptLabel">צילום קבלה / צילום מסך / PDF — ימולא אוטומטית</span>
+          <span id="receiptLabel">🧾 קבלה (ממלא לבד)</span>
         </label>
         <div id="receiptPreview" class="receipt-preview hidden"><img alt="קבלה"><span id="pdfName" class="hidden"></span><span id="scanStatus"></span><button type="button" id="receiptClear">הסרה</button></div>
         <div class="seg" id="kind">
@@ -90,30 +88,13 @@
           <div class="chips" id="category"></div>
           <div class="chips sub hidden" id="sub"></div>
           <div class="chips sub hidden" id="leg"></div>
-          <label id="newCatWrap" class="hidden"><span>קטגוריה חדשה (לא חובה) — תתווסף ככפתור</span><input name="newcat" maxlength="30" placeholder="למשל: ביטוח נסיעות"></label>
+          <label id="newCatWrap" class="hidden"><span>קטגוריה חדשה</span><input name="newcat" maxlength="30" placeholder="למשל: ביטוח נסיעות"></label>
         </fieldset>
 
-        <label><span>מקום</span><input name="place" placeholder="למשל: מסעדה בקז'ימייז'"></label>
-        <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
+        <label><span>מקום</span><input name="place" placeholder="לא חובה"></label>
 
-        <div class="row">
-          <label><span>תאריך תשלום</span><input name="date" type="date" required></label>
-          <label><span>שעה</span><input name="time" type="time"></label>
-        </div>
-        <label class="expense-only"><span>תאריך שימוש (לא חובה — למשל יום הטיסה או הצ'ק-אין)</span><input name="use_date" type="date"></label>
 
-        <fieldset class="expense-only">
-          <legend>סטטוס תשלום</legend>
-          <div class="seg" id="status">
-            <button type="button" data-status="paid" class="on">שולם</button>
-            <button type="button" data-status="unpaid">לא שולם</button>
-            <button type="button" data-status="due">צריך לשלם</button>
-          </div>
-          <div class="hint" id="statusHint" hidden>לא נכנס ליתרה עד שמסמנים "שולם" (עריכה ← שולם).</div>
-        </fieldset>
 
-        <label><span>שיוך להזמנה (לא חובה) — למשל "חבילת קרקוב"; הוצאות והחזרים עם אותו שם יוצגו יחד</span>
-          <input name="booking" list="bookingList" maxlength="60" placeholder="שם ההזמנה"><datalist id="bookingList"></datalist></label>
 
         <fieldset class="expense-only">
           <legend>אמצעי תשלום</legend>
@@ -122,6 +103,27 @@
             <button type="button" data-method="cash">מזומן</button>
           </div>
         </fieldset>
+
+        <details id="more" class="more">
+          <summary>עוד פרטים: <span id="moreSum"></span></summary>
+        <div class="row">
+          <label><span>תאריך תשלום</span><input name="date" type="date" required></label>
+          <label><span>שעה</span><input name="time" type="time"></label>
+        </div>
+        <label class="expense-only"><span>תאריך שימוש (למשל יום הטיסה)</span><input name="use_date" type="date"></label>
+        <fieldset class="expense-only">
+          <legend>סטטוס תשלום</legend>
+          <div class="seg" id="status">
+            <button type="button" data-status="paid" class="on">שולם</button>
+            <button type="button" data-status="unpaid">לא שולם</button>
+            <button type="button" data-status="due">צריך לשלם</button>
+          </div>
+          <div class="hint" id="statusHint" hidden>לא נספר ביתרה עד "שולם".</div>
+        </fieldset>
+        <label><span>שיוך להזמנה (למשל "חבילת קרקוב")</span>
+          <input name="booking" list="bookingList" maxlength="60" placeholder="שם ההזמנה"><datalist id="bookingList"></datalist></label>
+        <label><span>תיאור</span><input name="description" placeholder="לא חובה"></label>
+        </details>
 
         <div class="actions">
           <button type="submit" class="primary" id="submitBtn">שמירה</button>
@@ -141,25 +143,27 @@
 
     <!-- LIST -->
     <section id="tab-list" class="tab">
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">עלות</button><button type="button" data-sub="receipts">קבלות</button></div>
       <div id="items"></div>
     </section>
 
     <!-- COST -->
     <section id="tab-cost" class="tab">
-      <p class="hint">כמה הטיול עלה לכל אחד: החלק שלו בהוצאות המשותפות + ההוצאות האישיות. החזרים בינינו לא נספרים כעלות.</p>
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">עלות</button><button type="button" data-sub="receipts">קבלות</button></div>
+      <p class="hint">כמה הטיול עלה לכל אחד (החזרים לא נספרים).</p>
       <div id="cost"></div>
     </section>
 
     <!-- CLOSE -->
     <!-- RECEIPTS -->
     <section id="tab-receipts" class="tab">
-      <p class="hint">כל הקבלות והקבצים שצורפו להוצאות. PDF נפתח בתצוגה כאן או בלשונית חדשה.</p>
+      <div class="seg small subnav"><button type="button" data-sub="list">לפי תאריך</button><button type="button" data-sub="cost">עלות</button><button type="button" data-sub="receipts">קבלות</button></div>
       <div id="receipts"></div>
     </section>
 
     <section id="tab-log" class="tab">
       <div class="card">
-        <h3>מרכז בקרה — כל פעולה, מי ביצע, הצליח או נכשל</h3>
+        <h3>בקרה — כל פעולה ומי ביצע</h3>
         <div id="logStats" class="sub"></div>
         <div class="seg small" id="logFilter">
           <button type="button" data-f="all" class="on">הכול</button>
@@ -170,7 +174,7 @@
     </section>
 
     <section id="tab-close" class="tab">
-      <p class="hint">סגירת חשבון ביום החזרה: יתרת הזלוטי (ויתרות היורו והדולר, אם יש) מומרות לפי שער מוסכם, ומתווספת ליתרה בשקלים (הוצאות לפני הטיול). התוצאה: העברה אחת.</p>
+      <p class="hint">ביום החזרה: כל היתרות מומרות לשקלים לפי שער מוסכם — העברה אחת.</p>
       <form id="rates"></form>
       <div id="settle" class="card"></div>
       <a class="button" id="exportLink" href="#">ייצוא CSV (לשיטס / אקסל)</a>

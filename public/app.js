@@ -67,7 +67,11 @@ document.querySelectorAll(".tabs button").forEach((b) =>
   b.addEventListener("click", () => showTab(b.dataset.tab))
 );
 function showTab(t) {
-  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === t));
+  // 4 main tabs; "עלות" and "קבלות" are views of the list, "בקרה" opens from the header
+  const main = { cost: "list", receipts: "list" }[t] || t;
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === main));
+  document.querySelectorAll(".subnav button").forEach((b) => b.classList.toggle("on", b.dataset.sub === t));
+  $("#banner").classList.toggle("hidden", t !== "add");
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + t));
   if (t === "daily") renderDaily();
   if (t === "close") renderClose();
@@ -159,6 +163,8 @@ function resetForm() {
   updateKind();
   $("#submitBtn").textContent = "שמירה";
   $("#cancelEdit").classList.add("hidden");
+  if ($("#more")) $("#more").open = false;
+  setTimeout(moreSum);
 }
 
 function editExpense(e) {
@@ -179,6 +185,8 @@ function editExpense(e) {
   state.status = e.status || "paid";
   f.booking.value = e.booking || "";
   setSeg($("#status"), "status", state.status);
+  $("#more").open = state.status !== "paid" || !!(e.booking || e.use_date || e.description);
+  setTimeout(moreSum);
   state.method = e.method;
   state.kind = e.kind;
   state.currency = e.currency;
@@ -271,9 +279,8 @@ function renderBanner(b) {
   }).filter(Boolean);
   $("#banner").innerHTML = `
     <div class="bal">${lines.length ? lines.join("<br>") : "מאוזן"}</div>
-    <div class="sub">סה"כ הוצאות בטיול: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.EUR ? ` · ביורו: ${pln(b.totals.EUR, "EUR")}` : ""}${b.totals.USD ? ` · בדולר: ${pln(b.totals.USD, "USD")}` : ""}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
-    ${b.nextPayer ? `<div class="next">הבא/ה בתור לשלם: <b>${esc(nameOf(b.nextPayer))}</b></div>` : ""}
-    ${b.pending && Object.keys(b.pending).length ? `<div class="sub">⏳ ממתין לתשלום (לא ביתרה): ${Object.entries(b.pending).map(([c, v]) => pln(v, c)).join(" · ")}</div>` : ""}`;
+    <div class="sub">סה"כ: ${pln(b.totals.PLN || 0)} · שילמו — ${esc(A.name)}: ${pln(b.balances.PLN[A.key].paid)} · ${esc(B.name)}: ${pln(b.balances.PLN[B.key].paid)}${b.totals.EUR ? ` · ביורו: ${pln(b.totals.EUR, "EUR")}` : ""}${b.totals.USD ? ` · בדולר: ${pln(b.totals.USD, "USD")}` : ""}${b.totals.ILS ? ` · לפני הטיול: ${pln(b.totals.ILS, "ILS")}` : ""}</div>
+    ${b.pending && Object.keys(b.pending).length ? `<div class="sub">⏳ עוד לא שולם: ${Object.entries(b.pending).map(([c, v]) => pln(v, c)).join(" · ")}</div>` : ""}`;
 }
 
 // "We settled the debt": open the add tab with a ready transfer (debtor -> creditor, exact amount).
@@ -815,3 +822,14 @@ async function boot() {
 }
 boot();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+document.addEventListener("click", (ev) => { const b = ev.target.closest(".subnav [data-sub]"); if (b) showTab(b.dataset.sub); });
+$("#ctlBtn").addEventListener("click", () => showTab("log"));
+// "עוד פרטים" stays closed; its title shows what is set
+function moreSum() {
+  const f = $("#form"), el = $("#moreSum");
+  if (!el) return;
+  const st = { paid: "", unpaid: "לא שולם", due: "צריך לשלם" }[state.status] || "";
+  el.textContent = [f.date.value === now().date ? "היום" : f.date.value.split("-").reverse().join("."), st, f.booking.value && "הזמנה: " + f.booking.value, f.use_date.value && "שימוש", f.description.value && "תיאור"].filter(Boolean).join(" · ");
+}
+["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));

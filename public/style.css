@@ -77,3 +77,10 @@ a.button.wa { background:#1e7b46; }
 .rc-actions select { flex:1; min-width:0; padding:6px; border-radius:8px; border:1px solid var(--line); }
 .ver { text-align:center; color:var(--muted); font-size:12px; padding:16px 0 24px; }
 .rc-actions button.danger { color:#b3261e; border-color:#e8b4b0; }
+/* simpler layout */
+#dayBtn { display:none; }
+.receipt-btn { padding:8px; border-width:1px; font-size:14px; }
+details.more { margin:12px 0; border:1px solid var(--line); border-radius:10px; padding:6px 10px; background:#fff; }
+details.more summary { cursor:pointer; font-weight:600; padding:6px 0; }
+details.more summary #moreSum { font-weight:400; color:var(--muted); }
+.subnav { margin-bottom:10px; }

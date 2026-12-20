@@ -85,3 +85,4 @@
 - 2026-12-16: delete an unlinked receipt file (DELETE /receipts/<key>); refused (409) while a live record points to it. Logged in בקרה.
 - 2026-12-16: security review (docs/SECURITY.md): Origin check on writes, DEV login bypass blocked off-localhost, CSP + security headers.
 - 2026-12-16: portfolio case study (docs/portfolio, HE+EN, HTML+PDF, demo-data screenshots). README rewritten (bilingual, current setup).
+- 2026-12-20: מראה בלבד (בלי שינוי חישובים/נתונים) – 4 לשוניות (הוספה · רשימה [לפי תאריך/עלות/קבלות] · יומי · סגירה), 'בקרה' בכותרת; תאריך/שימוש/סטטוס/הזמנה/תיאור תחת 'עוד פרטים'; הוסר 'הבא בתור לשלם'; הסברים קוצרו; התקציר רק בלשונית הוספה.
