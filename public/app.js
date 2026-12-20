@@ -1368,7 +1368,8 @@ function placeHtml(e) {
 function showGeo() {
   const v = $("#form").geo.value;
   $("#geoInfo").innerHTML = v ? `<a target="_blank" rel="noopener" href="${mapUrl({ geo: v })}">נשמר ✓ — לפתיחה במפה</a> · <a href="#" id="geoClear">הסרה</a>` : "";
-  $("#geoBtn").classList.toggle("hidden", !!v);
+  // the GPS button is off for good (asking for location brings up Android's overlay warning); a GPS point saved earlier still shows
+  $("#geoBtn").closest(".geo-row").classList.toggle("hidden", !v);
 }
 $("#geoBtn").addEventListener("click", () => {
   if (!navigator.geolocation) return flash("הטלפון לא מאפשר מיקום", true);
