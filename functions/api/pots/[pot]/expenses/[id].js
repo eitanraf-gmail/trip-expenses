@@ -3,8 +3,8 @@ import { validate } from "../../../../_store.js";
 
 // Only the member who recorded the entry, or the pot's owner (admin), may change, delete or restore it.
 async function guard(env, data, id) {
-  const row = await env.DB.prepare("SELECT created_by FROM expenses WHERE id=? AND pot_id=?").bind(id, data.pot.id).first();
-  if (!row) return json({ error: "not found" }, 404);
+  const row = await env.DB.prepare("SELECT created_by, status FROM expenses WHERE id=? AND pot_id=?").bind(id, data.pot.id).first();
+  if (!row || (row.status === "doc" && row.created_by !== data.user.key)) return json({ error: "not found" }, 404);
   if (row.created_by !== data.user.key && data.role !== "owner" && data.role !== "editor" && !data.isAdmin)
     return json({ error: "רק מי שרשם את הפעולה (או המנהל) יכול לשנות או למחוק אותה" }, 403);
   return null;

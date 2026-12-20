@@ -53,10 +53,12 @@ export async function logEvent(env, { potId = null, user = null, action, ok, det
   } catch {}
 }
 
-export async function listExpenses(env, potId) {
+// Documentation-only records (status "doc") count nowhere and are seen only by whoever recorded them:
+// pass viewer (user key) to include that user's own; without viewer (balance, reports, export) they are left out.
+export async function listExpenses(env, potId, viewer = null) {
   const { results } = await env.DB.prepare(
-    "SELECT * FROM expenses WHERE pot_id = ? AND deleted = 0 ORDER BY date DESC, time DESC, id DESC"
-  ).bind(potId).all();
+    `SELECT * FROM expenses WHERE pot_id = ? AND deleted = 0 AND (status != 'doc' OR created_by = ?) ORDER BY date DESC, time DESC, id DESC`
+  ).bind(potId, viewer ?? "").all();
   return results;
 }
 
@@ -102,6 +104,7 @@ export function validate(body, users, potId) {
       // exactly one payer for the whole amount = an ordinary expense
       pays = list.length === 1 && list[0].g === amount ? "" : JSON.stringify(list);
     } else if (payer !== NOBODY && !keys.includes(payer)) return [null, "משלם לא תקין"];
+    if (body.status === "doc") pays = "";
     // who the expense is on: chosen members; everyone (or nobody chosen) = empty
     const members = users.map((u) => u.key);
     const sel = [...new Set((Array.isArray(body.parts) ? body.parts : String(body.parts || "").split(",")).map(String))].filter((k) => members.includes(k));
@@ -119,7 +122,7 @@ export function validate(body, users, potId) {
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
   return [{ receipt_key, kind, currency, date: body.date, time, place, payer, to_user, parts, pays, amount_grosz: amount,
-    share_a: 0, category, sub, leg: "", use_date: "", status: "paid", booking: "", method, description }, null];
+    share_a: 0, category, sub, leg: "", use_date: "", status: kind === "expense" && body.status === "doc" ? "doc" : "paid", booking: "", method, description }, null];
 }
 
 export function newToken() {

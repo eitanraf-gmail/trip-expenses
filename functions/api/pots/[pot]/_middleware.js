@@ -42,6 +42,7 @@ export async function onRequest(context) {
 // One readable line per record, so a deleted record stays fully documented in the log
 function fmt(e, members = []) {
   if (!e) return "";
+  if (e.status === "doc") return "📝 תיעוד פרטי"; // documentation-only records stay private to their author
   const nm = (k) => k === "kitty" ? "קופה משותפת" : members.find((m) => m.key === String(k))?.name ?? k;
   const amt = `${(e.amount_grosz / 100).toFixed(2)} ${e.currency}`;
   const head = e.kind === "transfer" ? `העברה ${amt} · ${nm(e.payer)} העביר/ה ל${nm(e.to_user)}`

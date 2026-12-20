@@ -2,7 +2,7 @@ import { json } from "../../../../_lib.js";
 import { listExpenses, validate } from "../../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
-  return json({ expenses: await listExpenses(env, data.pot.id) });
+  return json({ expenses: await listExpenses(env, data.pot.id, data.user.key) });
 }
 
 export async function onRequestPost({ request, env, data }) {

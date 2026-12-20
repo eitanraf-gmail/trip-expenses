@@ -158,3 +158,13 @@ test("validate: kitty may pay an expense and receive a deposit, but not deposit 
   assert.equal(validate({ amount: "200", payer: "a", to_user: "kitty", date: "2026-12-17", kind: "transfer" }, users, 1)[1], null);
   assert.notEqual(validate({ amount: "5", payer: "kitty", to_user: "kitty", date: "2026-12-17", kind: "transfer" }, users, 1)[1], null);
 });
+
+test("documentation-only record: status doc, no pays, counts in no balance", () => {
+  const users = [{ key: "1", name: "a" }, { key: "2", name: "b" }];
+  const [row, err] = validate({ amount: "99", date: "2026-12-20", payer: "1", status: "doc", pays: [{ u: "1", amount: "99" }] }, users, 1);
+  assert.equal(err, null);
+  assert.equal(row.status, "doc");
+  const r = balance([{ ...row }], users);
+  assert.equal(r["1"].paid, 0);
+  assert.equal(r["2"].net, 0);
+});

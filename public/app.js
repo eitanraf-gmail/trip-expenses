@@ -47,7 +47,8 @@ async function api(path, opts = {}) {
   return data;
 }
 const P = (path) => `/api/pots/${POT.id}${path}`;
-const KITTY = "kitty", NOBODY = "none", EACH = "each"; // EACH (form only): every participant paid their own share
+const KITTY = "kitty", NOBODY = "none", EACH = "each", DOC = "doc";
+const PAIR_URL = "https://trip-expenses-7cp.pages.dev/"; // the original two-person app (unchanged, separate data and login) // EACH (form only): every participant paid their own share
 // equal shares of `total` among keys (the first ones get the leftover grosz)
 function equalSplit(total, keys) {
   const base = Math.floor(total / keys.length);
@@ -56,7 +57,10 @@ function equalSplit(total, keys) {
 }
 const partKeys = () => (state.parts.length ? state.parts : USERS.map((u) => u.key));
 // Who paid an expense: [{u, g, m}] — several payers / partly unassigned (pays JSON) or the single payer
+// documentation-only record: kept for memory (amount, place, receipt), counts in no balance; only its author sees it
+const isDoc = (e) => e.status === "doc";
 function paysOf(e) {
+  if (isDoc(e)) return [];
   if (e.pays) { try { const a = JSON.parse(e.pays); if (Array.isArray(a)) return a.filter((p) => p && p.u && p.g > 0); } catch {} }
   if (!e.payer || e.payer === NOBODY) return [];
   return [{ u: e.payer, g: e.amount_grosz, m: e.method === "cash" ? "cash" : "card" }];
@@ -72,10 +76,11 @@ function kittyCash(cur, upTo) {
   return v;
 }
 const kittyUsed = () => EXPENSES.some((e) => e.to_user === KITTY);
-const leftOf = (e) => (e.kind === "transfer" ? 0 : e.amount_grosz - paysOf(e).reduce((s, p) => s + p.g, 0));
+const leftOf = (e) => (e.kind === "transfer" || isDoc(e) ? 0 : e.amount_grosz - paysOf(e).reduce((s, p) => s + p.g, 0));
 const whoName = (k) => (k === KITTY ? "💰 קופה" : nameOf(k));
 // short: "איתן" / "3 משלמים" / "לא משויך"
 function whoPaid(e) {
+  if (isDoc(e)) return "📝 תיעוד בלבד";
   const ps = paysOf(e);
   if (!ps.length) return "לא משויך";
   if (isEach(e)) return `כל אחד את חלקו (${ps.length})`;
@@ -134,7 +139,8 @@ function updateKind() {
   // "from the kitty" is a payer only for an expense
   $("#payer").querySelector(`[data-payer="${KITTY}"]`)?.classList.toggle("hidden", tr || dep);
   $("#payer").querySelector(`[data-payer="${EACH}"]`)?.classList.toggle("hidden", tr || dep);
-  if ((tr || dep) && (state.payer === KITTY || state.payer === EACH)) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
+  $("#payer").querySelector(`[data-payer="${DOC}"]`)?.classList.toggle("hidden", tr || dep);
+  if ((tr || dep) && (state.payer === KITTY || state.payer === EACH || state.payer === DOC)) { state.payer = ME.key; setSeg($("#payer"), "payer", state.payer); }
   if (state.payer === EACH && multiOn) closeMulti();
   renderParts();
   $("#payerLegend").textContent = tr ? "מי העביר/ה" : dep ? "מי הפקיד/ה לקופה" : "מי שילם";
@@ -256,7 +262,8 @@ function editExpense(e) {
   state.parts = String(e.parts || "").split(",").filter((k) => USERS.some((u) => u.key === k));
   renderParts();
   closeMulti();
-  if (e.kind === "expense" && isEach(e)) { state.payer = EACH; setSeg($("#payer"), "payer", EACH); renderParts(); }
+  if (isDoc(e)) { state.payer = DOC; setSeg($("#payer"), "payer", DOC); }
+  else if (e.kind === "expense" && isEach(e)) { state.payer = EACH; setSeg($("#payer"), "payer", EACH); renderParts(); }
   else if (e.kind === "expense" && (paysOf(e).length > 1 || leftOf(e) > 0)) openMulti(null, e);
   $("#more").open = !!(state.parts.length || e.description);
   moreSum();
@@ -449,6 +456,7 @@ $("#form").addEventListener("submit", async (ev) => {
     time: f.time.value,
     parts: state.kind === "expense" ? state.parts : [],
   };
+  if (state.kind === "expense" && !multiOn && state.payer === DOC) { body.status = "doc"; body.payer = ME.key; body.parts = []; }
   if (state.kind === "expense" && !multiOn && state.payer === EACH) {
     const total = g(f.amount.value);
     if (!total) return flash("חסר סכום", true);
@@ -1391,8 +1399,13 @@ async function boot() {
   sel.classList.add("hidden");
   // with several pots: a button per pot, the current one marked; one tap switches
   const bar = $("#potBar");
-  bar.classList.toggle("hidden", POTS.length < 2);
-  bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("");
+  // the couple's pot in the original app (separate site, its own login): shown to the admin, and to whoever opened ?pair=1 once
+  if (new URLSearchParams(location.search).get("pair") === "1") { try { localStorage.setItem("pairLink", "1"); } catch {} }
+  let pair = INFO.isAdmin;
+  try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
+  bar.classList.toggle("hidden", POTS.length < 2 && !pair);
+  bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
+    (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 איתן ואורלי ↗</a>` : "");
   sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
   USERS = POT.members;
@@ -1405,7 +1418,8 @@ async function boot() {
   wireOnce();
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("") +
     `<button type="button" data-payer="${KITTY}">💰 מהקופה המשותפת</button>` +
-    `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>`;
+    `<button type="button" data-payer="${EACH}">👥 כל משתתף את חלקו</button>` +
+    `<button type="button" data-payer="${DOC}">📝 תיעוד בלבד (רק אני רואה, לא נספר)</button>`;
   resetForm();
   renderMembers();
   setDayBtn();
