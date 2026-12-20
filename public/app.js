@@ -1387,6 +1387,44 @@ $("#geoBtn").addEventListener("click", () => {
 });
 document.addEventListener("click", (ev) => { if (ev.target.id === "geoClear") { ev.preventDefault(); $("#form").geo.value = ""; showGeo(); } });
 
+// All the pot's places in one file for Google My Maps (one map per trip; it shows in Google Maps under Saved → Maps).
+// One row per place: name, where to find it (GPS point, or name + address from the receipt), category, visits, dates, total.
+function placesCsv() {
+  const by = new Map();
+  for (const e of EXPENSES) {
+    if (e.kind === "transfer" || (!e.place && !e.geo)) continue;
+    const name = (e.place || "מיקום").split(" · ")[0].trim();
+    const where = e.geo || (e.place.includes(" · ") ? e.place.replace(" · ", ", ") : [e.place, COUNTRIES[POT.trip ? POT.country : "PL"]?.[0]].filter(Boolean).join(", "));
+    const k = (e.geo || e.place).toLowerCase();
+    const p = by.get(k) || { name, where, cat: e.category, dates: new Set(), n: 0, tot: {} };
+    p.n++; p.dates.add(e.date); p.tot[e.currency] = (p.tot[e.currency] || 0) + e.amount_grosz;
+    if (e.description && !p.desc) p.desc = e.description;
+    by.set(k, p);
+  }
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [...by.values()].map((p) => [p.name, p.where, p.cat, p.n, [...p.dates].sort().map(fmtD).join(" "),
+    Object.entries(p.tot).map(([c, g2]) => pln(g2, c)).join(" + "), p.desc || ""].map(q).join(","));
+  return { count: rows.length, text: "\ufeff" + ["שם,מיקום,קטגוריה,ביקורים,תאריכים,סכום,תיאור", ...rows].join("\n") };
+}
+$("#placesBtn").addEventListener("click", () => {
+  const { count, text } = placesCsv();
+  if (!count) return alert("אין עדיין מקומות ברשומות של הקופה הזו.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.download = `trip-places-${POT.id}-${now().date}.csv`; // ASCII: some browsers drop a Hebrew file name
+  document.body.append(a); a.click(); a.remove();
+  showGate(`<div class="card"><h2>🗺️ ${count} מקומות ירדו לקובץ</h2>
+    <p>לייבוא למפה (פעם אחת לכל נסיעה):</p>
+    <ol class="steps"><li>פתח את Google My Maps (הקישור למטה) ← <b>יצירת מפה חדשה</b></li>
+      <li>תן לה שם: <b>${esc(tripLabel(POT))}</b></li>
+      <li><b>ייבוא</b> ← בחר את הקובץ שירד (בתיקיית ההורדות)</li>
+      <li>עמודת המיקום: <b>מיקום</b> · עמודת השם: <b>שם</b></li></ol>
+    <p class="hint">המפה תופיע באפליקציית Google Maps תחת: שמורים ← מפות.</p>
+    <a class="button primary" href="https://www.google.com/maps/d/" target="_blank" rel="noopener">פתיחת Google My Maps ↗</a>
+    <button type="button" id="gateBack">חזרה</button></div>`);
+  $("#gateBack").addEventListener("click", () => boot());
+});
+
 // Three sources for the same receipt: camera, gallery (Android's photo picker — includes Google Photos), file / PDF
 for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
 async function onReceipt(file) {
