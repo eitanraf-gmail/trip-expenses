@@ -35,7 +35,7 @@ let schemaOk = false;
 export async function ensureSchema(env) {
   if (schemaOk) return;
   const { results } = await env.DB.prepare("PRAGMA table_info(expenses)").all();
-  for (const col of ["sub", "leg", "use_date", "booking", "parts", "to_user", "pays"]) {
+  for (const col of ["sub", "leg", "use_date", "booking", "parts", "to_user", "pays", "geo"]) {
     if (results.some((c) => c.name === col)) continue;
     try { await env.DB.prepare(`ALTER TABLE expenses ADD COLUMN ${col} TEXT NOT NULL DEFAULT ''`).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
@@ -130,10 +130,13 @@ export function validate(body, users, potId) {
   const sub = kind !== "transfer" && (SUBCATEGORIES[category] || []).includes(body.sub) ? body.sub : "";
   const description = String(body.description || "").slice(0, 200);
   const place = String(body.place || "").slice(0, 100);
+  // exact location (phone GPS) "lat,lng" — anything else is dropped
+  const gm = String(body.geo || "").match(/^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/);
+  const geo = gm && Math.abs(+gm[1]) <= 90 && Math.abs(+gm[2]) <= 180 ? `${(+gm[1]).toFixed(6)},${(+gm[2]).toFixed(6)}` : "";
   const time = /^\d{2}:\d{2}$/.test(body.time || "") ? body.time : "";
   const rk = String(body.receipt_key || "");
   const receipt_key = rk && rk.startsWith(`p${potId}_`) && /^[\w.-]+$/.test(rk) ? rk : null;
-  return [{ receipt_key, kind, currency, date: body.date, time, place, payer, to_user, parts, pays, amount_grosz: amount,
+  return [{ receipt_key, kind, currency, date: body.date, time, place, geo, payer, to_user, parts, pays, amount_grosz: amount,
     share_a: 0, category, sub, leg: "", use_date: "", status: kind === "expense" && body.status === "doc" ? "doc" : "paid", booking: "", method, description }, null];
 }
 

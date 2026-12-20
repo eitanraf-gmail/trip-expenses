@@ -410,6 +410,7 @@ function resetForm() {
   const f = $("#form");
   f.reset();
   f.id.value = "";
+  f.geo.value = ""; showGeo();
   clearReceipt();
   const n = now();
   f.date.value = n.date;
@@ -443,6 +444,7 @@ function editExpense(e) {
   clearReceipt(); // an existing receipt stays attached on the server (COALESCE)
   f.amount.value = (e.amount_grosz / 100).toFixed(2);
   f.place.value = e.place;
+  f.geo.value = e.geo || ""; showGeo();
   f.description.value = e.description;
   f.date.value = e.date;
   f.time.value = e.time;
@@ -656,6 +658,7 @@ $("#form").addEventListener("submit", async (ev) => {
     sub: state.sub,
     method: state.method,
     place: f.place.value,
+    geo: f.geo.value,
     description: f.description.value,
     date: f.date.value,
     time: f.time.value,
@@ -769,7 +772,7 @@ function memberBreakdown(k, curs, withShare) {
     const L = [];
     let paid = 0, dep = 0, sent = 0, recv = 0, share = 0;
     for (const e of rows) {
-      const where = `${esc(fmtD(e.date))} · ${e.kind === "transfer" ? "" : esc(e.category)}${e.place ? " · " + esc(e.place) : ""}`;
+      const where = `${esc(fmtD(e.date))} · ${e.kind === "transfer" ? "" : esc(e.category)}${e.place || e.geo ? " · " + placeHtml(e) : ""}`;
       if (e.kind === "transfer") {
         if (e.payer === k && e.to_user === KITTY) { dep += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · הפקדה לקופה · <b>${pln(e.amount_grosz, c)}</b> ${e.method === "cash" ? "מזומן" : "כרטיס"}${recBtns(e)}</li>`); }
         else if (e.payer === k) { sent += e.amount_grosz; L.push(`<li>${esc(fmtD(e.date))} · העביר/ה ל${esc(nameOf(e.to_user))} · <b>${pln(e.amount_grosz, c)}</b>${recBtns(e)}</li>`); }
@@ -882,13 +885,13 @@ function renderList() {
       const m = String(e.description).match(/חלק מחשבון ([\d,.]+)/);
       const total = Math.max(sum, m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : 0);
       const how = (k) => sibs.filter((x) => (x.method === "cash" ? "cash" : "card") === k).reduce((s2, x) => s2 + x.amount_grosz, 0);
-      html += `<div class="bill">🧾 <b>חשבון ${pln(total, e.currency)}</b> · ${esc(e.category)}${e.place ? " · " + esc(e.place) : ""}
+      html += `<div class="bill">🧾 <b>חשבון ${pln(total, e.currency)}</b> · ${esc(e.category)}${e.place || e.geo ? " · " + placeHtml(e) : ""}
         <div class="sub">${sibs.length} משלמים · כרטיס ${pln(how("card"), e.currency)} · מזומן ${pln(how("cash"), e.currency)}${total > sum ? ` · <b class="neg">נותר לשייך ${pln(total - sum, e.currency)}</b>` : " · מאוזן ✓"}</div></div>`;
     }
     if (e.kind === "transfer") {
       html += `<div class="item transfer" data-id="${e.id}">
         <div class="l1">${e.to_user === KITTY ? `💰 <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} הפקיד/ה לקופה${e.method === "cash" ? " · מזומן" : " · כרטיס"}` : `↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}`}</div>
-        <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
+        <div class="l2">${esc(e.time)} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div>
         ${btns(e)}
       </div>`;
       continue;
@@ -897,7 +900,7 @@ function renderList() {
       <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(whoPaid(e))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}</div>
       ${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
       ${dupOf(e) ? `<div class="l2 neg">⚠️ כפילות: הסכום הזה כבר כלול בחשבון ${pln(dupOf(e).amount_grosz, e.currency)} באותו יום ומקום — נספר פעמיים. מחק רשומה זו.</div>` : ""}
-      <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
+      <div class="l2">${esc(e.time)} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div>
       ${btns(e)}
     </div>`;
   }
@@ -949,7 +952,7 @@ function renderDayView(days) {
     for (const d of ds) html += `<table><tr><th>${sym(d.currency)}</th><th>שילם ביום הזה</th></tr>
       ${USERS.filter((u) => d.day[u.key].paid).map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td></tr>`).join("")}</table>`;
     html += `<details class="more"><summary>רשומות היום (${list.length})</summary>` + list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? esc(nameOf(e.payer)) + " → " + esc(nameOf(e.to_user)) + " (העברה)" : esc(whoPaid(e))}</div>${payDetail(e) ? `<div class="l2 pays">${payDetail(e)}</div>` : ""}
-      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("") + "</details>";
+      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("") + "</details>";
   }
   $("#dayView").innerHTML = html + "</div>";
 }
@@ -996,7 +999,7 @@ async function renderDeleted() {
   catch (e) { $("#deletedList").innerHTML = `<div class="ev bad">לא ניתן לטעון: ${esc(e.message)}</div>`; return; }
   const when = (at) => at ? new Date(at.replace(" ", "T") + "Z").toLocaleString("he-IL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
   $("#deletedList").innerHTML = rows.length ? rows.map((e) => `<div class="ev" data-id="${e.id}">
-      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? `${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}` : `${esc(e.category)} · ${esc(whoPaid(e))}`} · ${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}</div>
+      <div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${e.kind === "transfer" ? `${esc(nameOf(e.payer))} העביר/ה ל${esc(nameOf(e.to_user))}` : `${esc(e.category)} · ${esc(whoPaid(e))}`} · ${esc(fmtD(e.date))}${e.place || e.geo ? " · " + placeHtml(e) : ""}</div>
       <div class="l2">נמחק ע"י ${esc(nameOf(e.updated_by))} · ${when(e.updated_at)} <button type="button" data-restore="${e.id}">שחזור</button></div></div>`).join("")
     : '<div class="ev">אין רשומות שנמחקו.</div>';
 }
@@ -1067,7 +1070,7 @@ async function renderReceipts() {
     const what = e.kind === "transfer" ? "העברה" : esc(e.category) + (e.sub ? " · " + esc(e.sub) : "");
     return `<div class="item rc-item">
       <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(e.kind === "transfer" ? nameOf(e.payer) : whoPaid(e))}</div>
-      <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
+      <div class="l2">${esc(fmtD(e.date))}${e.place || e.geo ? " · " + placeHtml(e) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
       ${pdf
         ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
@@ -1148,7 +1151,7 @@ async function renderCost() {
   const line = (e, cur) => `<div class="crow" data-id="${e.id}"><span>${esc(fmtD(e.date))}${e.time ? " " + esc(e.time) : ""}</span><b>${pln(e.amount_grosz, cur)}</b>
     <span>${esc(whoPaid(e))}${paysOf(e).length === 1 && !leftOf(e) ? " · " + (e.method === "cash" ? "מזומן" : "כרטיס") : ""}${e.receipt_key ? ` · <a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a>` : ""}</span>
     ${payDetail(e) ? `<div class="sub">${payDetail(e)}</div>` : ""}
-    ${e.sub || e.place || e.description ? `<div class="sub">${[e.sub, e.place, e.description].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
+    ${e.sub || e.place || e.geo || e.description ? `<div class="sub">${[e.sub && esc(e.sub), (e.place || e.geo) && placeHtml(e), e.description && esc(e.description)].filter(Boolean).join(" · ")}</div>` : ""}
     <div class="cbtns">${canEdit(e) ? '<button type="button" data-cact="split">פיצול</button>' : ""}${recBtns(e)}</div></div>`;
   const bal = await api(P("/balance"));
   const dcurs = allCurs().filter((c) => EXPENSES.some((e) => e.currency === c));
@@ -1351,6 +1354,28 @@ function applyScan() {
   else { $("#more summary").after(btn); btn.after(prev); }
   $("#receiptLabel").textContent = full ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 סריקת קבלה — פרטים בלבד, בלי סכום";
 }
+
+// ---------- exact location ----------
+// GPS saved with the record → a map link to the exact spot; without GPS, the place name is a map search
+const mapUrl = (e) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.geo || [e.place, POT && COUNTRIES[POT.trip ? POT.country : "PL"]?.[0]].filter(Boolean).join(" "));
+function placeHtml(e) {
+  if (!e.place && !e.geo) return "";
+  return `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍${e.place ? " " + esc(e.place) : " מיקום"}</a>`;
+}
+function showGeo() {
+  const v = $("#form").geo.value;
+  $("#geoInfo").innerHTML = v ? `<a target="_blank" rel="noopener" href="${mapUrl({ geo: v })}">נשמר ✓ — לפתיחה במפה</a> · <a href="#" id="geoClear">הסרה</a>` : "";
+  $("#geoBtn").classList.toggle("hidden", !!v);
+}
+$("#geoBtn").addEventListener("click", () => {
+  if (!navigator.geolocation) return flash("הטלפון לא מאפשר מיקום", true);
+  $("#geoInfo").textContent = "מאתר…";
+  navigator.geolocation.getCurrentPosition(
+    (p) => { $("#form").geo.value = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; showGeo(); },
+    (err) => { $("#geoInfo").textContent = err.code === 1 ? "אין הרשאת מיקום — אפשר בהגדרות הדפדפן" : "לא הצלחתי לאתר מיקום"; },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+});
+document.addEventListener("click", (ev) => { if (ev.target.id === "geoClear") { ev.preventDefault(); $("#form").geo.value = ""; showGeo(); } });
 
 // Three sources for the same receipt: camera, gallery (Android's photo picker — includes Google Photos), file / PDF
 for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
