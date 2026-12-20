@@ -645,7 +645,6 @@ function renderBanner(b) {
     ${["PLN", "EUR", "USD", "ILS"].filter((c) => b.balances[c][KITTY].paid || b.balances[c][KITTY].received).map((c) => { const k = kittyCash(c); return k < 0
       ? `<div class="next">💰 חסר בקופה <b>${pln(-k, c)}</b></div>`
       : `<div class="sub">💰 בקופה: <b>${pln(k, c)}</b></div>`; }).join("")}
-    ${Object.entries(b.unassigned || {}).map(([c, v]) => `<div class="next">⚠️ ${pln(v, c)} עוד בלי משלם</div>`).join("")}
 `;
 }
 
