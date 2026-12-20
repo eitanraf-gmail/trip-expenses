@@ -1441,8 +1441,7 @@ const scanOn = () => USERS.length <= 2; // group pot: receipt for documentation 
 const scanFull = () => USERS.length <= 2;
 function applyScan() {
   const full = scanFull(), btn = $("#receiptBtn"), prev = $("#receiptPreview");
-  if (full) { $("#kind").before(btn); btn.after(prev); }
-  else { $("#more summary").after(btn); btn.after(prev); }
+  $("#kind").before(btn); btn.after(prev); // always visible at the top: camera / gallery / file
   $("#receiptLabel").textContent = full ? "🧾 סריקת קבלה — ממלאת את הטופס" : "🧾 קבלה (לתיעוד)";
 }
 
