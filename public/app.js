@@ -2040,7 +2040,7 @@ function moreSum() {
   const f = $("#form"), el = $("#moreSum");
   if (!el) return;
   const ps = state.kind === "expense" ? (state.parts?.length ? `${state.parts.length} משתתפים` : "כולם") : "";
-  el.textContent = [ps, f.receipt_key.value && "🧾 קבלה", f.description.value && "תיאור"].filter(Boolean).join(" · ");
+  el.textContent = [ps, f.receipt_key.value && "🧾 קבלה"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
 
