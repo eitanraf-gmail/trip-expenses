@@ -20,6 +20,16 @@ export async function onRequestPut({ request, env, data }) {
     ).bind(data.pot.id, v).run();
     return json({ settings: await getSettings(env, data.pot.id) });
   }
+  // owner/admin: the trip this pot belongs to (name, country code, dates — free text)
+  if (body.trip !== undefined) {
+    if (!data.isAdmin && data.role !== "owner") return json({ error: "רק בעל/ת הקופה" }, 403);
+    const trip = String(body.trip || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (trip.length < 2) return json({ error: "שם הנסיעה קצר מדי" }, 400);
+    const vals = { trip, country: String(body.country || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2), dates: String(body.dates || "").trim().slice(0, 30) };
+    for (const [k, v] of Object.entries(vals))
+      await env.DB.prepare("INSERT INTO pot_settings (pot_id, key, value) VALUES (?, ?, ?) ON CONFLICT(pot_id, key) DO UPDATE SET value=excluded.value").bind(data.pot.id, k, v).run();
+    return json({ settings: await getSettings(env, data.pot.id) });
+  }
   // owner/admin: the pot's currencies, in order (the first is the default in the form)
   if (body.currencies !== undefined) {
     if (!data.isAdmin && data.role !== "owner") return json({ error: "רק בעל/ת הקופה" }, 403);

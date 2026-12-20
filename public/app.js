@@ -16,6 +16,26 @@ const CUR_NAME = {
   PLN: "זלוטי", ILS: "שקל", EUR: "יורו", USD: "דולר", GBP: "ליש\"ט", CHF: "פרנק שווייצרי", CZK: "קורונה צ'כית", HUF: "פורינט", RON: "ליי רומני", BGN: "לב בולגרי",
   TRY: "לירה טורקית", GEL: "לארי גאורגי", AED: "דירהם", THB: "באט תאילנדי", JPY: "ין יפני", CAD: "דולר קנדי", AUD: "דולר אוסטרלי", EGP: "לירה מצרית", JOD: "דינר ירדני", SEK: "כתר שוודי", NOK: "כתר נורווגי", DKK: "כתר דני",
 };
+// countries for a trip: code -> [Hebrew name, flag, currency suggested for a new trip]
+const COUNTRIES = {
+  PL: ["פולין", "🇵🇱", "PLN"], IT: ["איטליה", "🇮🇹", "EUR"], FR: ["צרפת", "🇫🇷", "EUR"], ES: ["ספרד", "🇪🇸", "EUR"], PT: ["פורטוגל", "🇵🇹", "EUR"],
+  GR: ["יוון", "🇬🇷", "EUR"], DE: ["גרמניה", "🇩🇪", "EUR"], AT: ["אוסטריה", "🇦🇹", "EUR"], NL: ["הולנד", "🇳🇱", "EUR"], CY: ["קפריסין", "🇨🇾", "EUR"],
+  HR: ["קרואטיה", "🇭🇷", "EUR"], CZ: ["צ'כיה", "🇨🇿", "CZK"], HU: ["הונגריה", "🇭🇺", "HUF"], RO: ["רומניה", "🇷🇴", "RON"], BG: ["בולגריה", "🇧🇬", "BGN"],
+  GB: ["בריטניה", "🇬🇧", "GBP"], CH: ["שווייץ", "🇨🇭", "CHF"], TR: ["טורקיה", "🇹🇷", "TRY"], GE: ["גאורגיה", "🇬🇪", "GEL"], AE: ["איחוד האמירויות", "🇦🇪", "AED"],
+  TH: ["תאילנד", "🇹🇭", "THB"], JP: ["יפן", "🇯🇵", "JPY"], US: ["ארה\"ב", "🇺🇸", "USD"], CA: ["קנדה", "🇨🇦", "CAD"], AU: ["אוסטרליה", "🇦🇺", "AUD"],
+  EG: ["מצרים", "🇪🇬", "EGP"], JO: ["ירדן", "🇯🇴", "JOD"], SE: ["שוודיה", "🇸🇪", "SEK"], NO: ["נורווגיה", "🇳🇴", "NOK"], DK: ["דנמרק", "🇩🇰", "DKK"], IL: ["ישראל", "🇮🇱", "ILS"],
+};
+// pots made before trips existed all belong to the Poland trip
+const tripOf = (p) => p.trip || "פולין";
+const flagOf = (p) => (COUNTRIES[p.trip ? p.country : "PL"] || [])[1] || "🧳";
+const tripLabel = (p) => `${flagOf(p)} ${tripOf(p)}${p.dates ? " · " + p.dates : ""}`;
+// trips, newest first (by their newest pot); each with its pots, the group pot (most members) first
+function tripsList() {
+  const m = new Map();
+  for (const p of POTS) { const t = tripOf(p); if (!m.has(t)) m.set(t, []); m.get(t).push(p); }
+  return [...m.entries()].map(([name, pots]) => ({ name, pots: pots.sort((a, b) => b.members.length - a.members.length || b.id - a.id), top: Math.max(...pots.map((p) => p.id)) }))
+    .sort((a, b) => b.top - a.top);
+}
 const CUR_DEFAULT = ["PLN", "ILS", "EUR", "USD"]; // pots made before per-pot currencies
 const rateKey = (c) => (c === "PLN" ? "rate" : "rate_" + c.toLowerCase());
 const $ = (s) => document.querySelector(s);
@@ -1201,6 +1221,8 @@ function renderMembers() {
   $("#newPotBtn").classList.toggle("hidden", !INFO.isAdmin);
   $("#curBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
   $("#delPotBtn").classList.toggle("hidden", !INFO.isAdmin);
+  $("#tripBtn").classList.toggle("hidden", !INFO.isAdmin && POT.role !== "owner");
+  $("#tripBtn").textContent = "🧳 נסיעה: " + tripLabel(POT);
   $("#restorePotBtn").classList.add("hidden");
   if (INFO.isAdmin) api("/api/pots").then((r) => $("#restorePotBtn").classList.toggle("hidden", !r.pots.length)).catch(() => {});
   $("#curBtn").textContent = "💱 מטבעות הקופה: " + potCurs().map((c) => SYM[c]).join(" ");
@@ -1209,6 +1231,7 @@ function renderMembers() {
 }
 $("#newPotBtn").addEventListener("click", () => gateCreatePot());
 $("#curBtn").addEventListener("click", () => gateCurrencies());
+$("#tripBtn").addEventListener("click", () => gateTrip());
 // admin: delete the current pot (soft — hidden from all members, data kept, can be restored)
 $("#delPotBtn").addEventListener("click", async () => {
   const typed = prompt(`מחיקת הקופה "${POT.name}" — היא תיעלם אצל כל החברים (הנתונים נשמרים ואפשר לשחזר).\nלאישור הקלד את שם הקופה:`);
@@ -1349,19 +1372,84 @@ function gateCreatePot() {
   showGate(`<form class="card">
     <h2>קופה חדשה</h2>
     <p class="hint">לנסיעה חדשה: מתחילה ריקה, הקופות הקודמות נשמרות כמו שהן. אחרי היצירה תקבל לינק הזמנה אחד לכל החברים.</p>
-    <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40" placeholder="למשל: רומא 2027"></label>
+    ${tripFields(null)}
+    <label><span>שם הקופה</span><input name="name" required minlength="2" maxlength="40" placeholder="למשל: רומא — קבוצה / רומא — פרטי"></label>
     ${curPicker(["EUR", "ILS"])}
     <button type="submit" class="primary">יצירה</button>
     ${POTS.length ? '<button type="button" id="gateBack">ביטול</button>' : ""}
     <div class="msg"></div></form>`);
   wireCurPicker();
+  wireTripFields(true);
   $("#gateBack")?.addEventListener("click", () => boot());
   onGateSubmit(async (fd) => {
     if (!fd.get("currencies")) throw new Error("צריך לבחור לפחות מטבע אחד");
-    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name"), currencies: fd.get("currencies") } });
+    const t = tripFrom(fd);
+    const { pot } = await api("/api/pots", { method: "POST", body: { name: fd.get("name"), currencies: fd.get("currencies"), ...t } });
     try { localStorage.setItem("pot", String(pot.id)); } catch {}
     await boot();
     gateInviteMembers();
+  });
+}
+
+// trip fields: pick an existing trip, or a new one (name, country, dates)
+function tripFields(pot) {
+  const trips = tripsList();
+  const cur = pot ? tripOf(pot) : "";
+  const opts = Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}">${v[1]} ${v[0]}</option>`).join("");
+  return `<label><span>נסיעה</span><select name="tripSel">
+      ${trips.map((t) => `<option value="${esc(t.name)}" ${t.name === cur ? "selected" : ""}>${esc(tripLabel(t.pots[0]))}</option>`).join("")}
+      <option value="" ${pot ? "" : "selected"}>+ נסיעה חדשה</option></select></label>
+    <div id="newTrip">
+      <label><span>שם הנסיעה</span><input name="trip" maxlength="40" placeholder="למשל: רומא 2027"></label>
+      <label><span>מדינה</span><select name="country"><option value="">—</option>${opts}</select></label>
+      <label><span>מתי</span><input name="dates" maxlength="30" placeholder="למשל: מרץ 2027"></label>
+    </div>`;
+}
+function wireTripFields(suggestCur) {
+  const sel = gate.querySelector("[name=tripSel]"), box = $("#newTrip");
+  const sync = () => box.classList.toggle("hidden", !!sel.value);
+  sel.addEventListener("change", sync); sync();
+  // a new trip's country suggests its currency (+ shekel)
+  if (suggestCur) gate.querySelector("[name=country]").addEventListener("change", (e) => {
+    const c = COUNTRIES[e.target.value];
+    if (!c) return;
+    const inp = gate.querySelector("input[name=currencies]");
+    inp.value = [...new Set([c[2], "ILS"])].join(",");
+    gate.querySelectorAll("[data-pick]").forEach((b) => b.classList.toggle("on", inp.value.split(",").includes(b.dataset.pick)));
+    $("#curOrder").textContent = "נבחרו: " + inp.value.split(",").map((x, i) => `${CUR_NAME[x]} ${SYM[x]}${i ? "" : " (ברירת מחדל)"}`).join(" · ");
+  });
+}
+function tripFrom(fd) {
+  const name = fd.get("tripSel");
+  if (name) { const p = tripsList().find((t) => t.name === name).pots[0]; return { trip: tripOf(p), country: p.trip ? p.country : "PL", dates: p.dates || "" }; }
+  const trip = String(fd.get("trip") || "").trim();
+  if (trip.length < 2) throw new Error("כתוב שם לנסיעה");
+  return { trip, country: fd.get("country") || "", dates: fd.get("dates") || "" };
+}
+// switch trip: every trip with its pots; tapping a pot opens it
+function gateTrips() {
+  showGate(`<div class="card"><h2>🧳 הנסיעות שלי</h2>
+    ${tripsList().map((t) => `<div class="tripgrp"><h3>${esc(tripLabel(t.pots[0]))}</h3>
+      ${t.pots.map((p) => `<button type="button" data-open="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}</div>`).join("")}
+    <button type="button" id="gateBack">חזרה</button></div>`);
+  $("#gateBack").addEventListener("click", () => boot());
+  gate.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
+    try { localStorage.setItem("pot", b.dataset.open); } catch {}
+    PREVIEW = false; boot();
+  }));
+}
+// move the current pot to another trip / rename its trip
+function gateTrip() {
+  showGate(`<form class="card"><h2>נסיעה: ${esc(POT.name)}</h2>
+    <p class="hint">לאיזו נסיעה שייכת הקופה הזו.</p>
+    ${tripFields(POT)}
+    <button type="submit" class="primary">שמירה</button>
+    <button type="button" id="gateBack">ביטול</button><div class="msg"></div></form>`);
+  wireTripFields(false);
+  $("#gateBack").addEventListener("click", () => boot());
+  onGateSubmit(async (fd) => {
+    await api(P("/settings"), { method: "PUT", body: tripFrom(fd) });
+    await boot(); flash("נשמר ✓");
   });
 }
 
@@ -1514,8 +1602,12 @@ async function boot() {
   try { SETTINGS = (await api(P("/settings"))).settings || {}; } catch { SETTINGS = {}; }
   let pair = INFO.isAdmin || String(SETTINGS.pair_users || "").split(",").includes(String(INFO.me.id));
   try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
+  // the couple's app belongs to the Poland trip only
+  pair = pair && tripOf(POT) === "פולין";
+  const trips = tripsList();
+  const here = trips.find((t) => t.name === tripOf(POT)).pots;
   bar.classList.toggle("hidden", POTS.length < 2 && !pair);
-  bar.innerHTML = POTS.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
+  bar.innerHTML = `<button type="button" class="tripbtn" data-trips>${esc(tripLabel(POT))}${trips.length > 1 ? " ▾" : ""}</button>` + here.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
     (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 פולין - איתן ואורלי ↗</a>` : "");
   sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
@@ -1557,6 +1649,7 @@ document.addEventListener("click", (ev) => { const b = ev.target.closest(".subna
 $("#ctlBtn").addEventListener("click", () => showTab("log"));
 
 $("#potBar").addEventListener("click", (e) => {
+  if (e.target.closest("[data-trips]")) return gateTrips();
   const b = e.target.closest("[data-pot]");
   if (!b || b.classList.contains("on")) return;
   try { localStorage.setItem("pot", b.dataset.pot); } catch {}

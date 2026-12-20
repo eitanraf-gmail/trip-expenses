@@ -21,7 +21,12 @@ export async function myPots(env, userId) {
     `SELECT p.id, p.name, m.role FROM members m JOIN pots p ON p.id = m.pot_id
      WHERE m.user_id = ? AND p.deleted = 0 ORDER BY p.id DESC`
   ).bind(userId).all();
-  for (const p of results) p.members = await potMembers(env, p.id);
+  for (const p of results) {
+    p.members = await potMembers(env, p.id);
+    // the trip this pot belongs to (pots are grouped by trip): name, country code, dates
+    const s = await getSettings(env, p.id);
+    p.trip = s.trip || ""; p.country = s.country || ""; p.dates = s.dates || "";
+  }
   return results;
 }
 

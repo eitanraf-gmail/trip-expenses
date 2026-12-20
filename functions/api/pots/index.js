@@ -31,5 +31,11 @@ export async function onRequestPost({ request, env, data }) {
   const curs = [...new Set(String(body.currencies || "").split(",").map((x) => x.trim().toUpperCase()).filter((c) => CURRENCIES.includes(c)))];
   if (curs.length)
     await env.DB.prepare("INSERT INTO pot_settings (pot_id, key, value) VALUES (?, 'currencies', ?)").bind(pot.id, curs.join(",")).run();
+  const trip = String(body.trip || "").trim().replace(/\s+/g, " ").slice(0, 40);
+  if (trip.length >= 2) {
+    const vals = { trip, country: String(body.country || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2), dates: String(body.dates || "").trim().slice(0, 30) };
+    for (const [k, v] of Object.entries(vals))
+      await env.DB.prepare("INSERT INTO pot_settings (pot_id, key, value) VALUES (?, ?, ?)").bind(pot.id, k, v).run();
+  }
   return json({ pot }, 201);
 }
