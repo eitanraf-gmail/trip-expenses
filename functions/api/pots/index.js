@@ -1,4 +1,4 @@
-import { json, CURRENCIES } from "../../_lib.js";
+import { json, isCur } from "../../_lib.js";
 import { cleanName, ensureSchema } from "../../_store.js";
 
 // Admin: deleted pots (to restore) — GET /api/pots?deleted=1 ; restore — PATCH { id }
@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env, data }) {
   await env.DB.prepare("INSERT INTO members (pot_id, user_id, role, position) VALUES (?, ?, 'owner', 0)")
     .bind(pot.id, data.me.id).run();
   // the new trip's currencies (first = default); empty data, members join by invite link
-  const curs = [...new Set(String(body.currencies || "").split(",").map((x) => x.trim().toUpperCase()).filter((c) => CURRENCIES.includes(c)))];
+  const curs = [...new Set(String(body.currencies || "").split(",").map((x) => x.trim().toUpperCase()).filter(isCur))];
   if (curs.length)
     await env.DB.prepare("INSERT INTO pot_settings (pot_id, key, value) VALUES (?, 'currencies', ?)").bind(pot.id, curs.join(",")).run();
   const trip = String(body.trip || "").trim().replace(/\s+/g, " ").slice(0, 40);

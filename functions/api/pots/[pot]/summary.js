@@ -1,11 +1,11 @@
 // Daily summary: what each of us paid, what each consumed, and the running balance.
 // GET /api/summary            -> all days (ILS days = before the trip, PLN days = the trip)
 // GET /api/summary?date=today|yesterday|YYYY-MM-DD -> one PLN day + ready-to-send Hebrew text (Make nightly email)
-import { json, daily, nextPayer, SYM, CURRENCIES } from "../../../_lib.js";
+import { json, daily, nextPayer, SYM, isCur } from "../../../_lib.js";
 import { listExpenses } from "../../../_store.js";
 
 export const fmt = (g, cur = "PLN") =>
-  (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + SYM[cur];
+  (g / 100).toLocaleString("he-IL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (SYM[cur] || cur);
 
 function dateIn(tz, offsetDays = 0) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(Date.now() + offsetDays * 86400000));
@@ -32,7 +32,7 @@ export async function onRequestGet({ request, env, data }) {
   const rows = await listExpenses(env, data.pot.id);
   const url = new URL(request.url);
   let date = url.searchParams.get("date");
-  if (!date) return json({ days: CURRENCIES.flatMap((c) => daily(rows, users, c)) });
+  if (!date) return json({ days: [...new Set(rows.map((e) => e.currency).filter(isCur))].flatMap((c) => daily(rows, users, c)) });
 
   const days = daily(rows, users, "PLN");
   const tz = env.TIMEZONE || "Europe/Warsaw";

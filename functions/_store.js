@@ -1,5 +1,5 @@
 // D1 access helpers.
-import { toGrosz, CURRENCIES, SUBCATEGORIES, KITTY, NOBODY } from "./_lib.js";
+import { toGrosz, isCur, SUBCATEGORIES, KITTY, NOBODY } from "./_lib.js";
 
 export const CATEGORIES = ["אוכל", "מסעדה", "תחבורה", "אטרקציות", "קניות", "אחר"];
 export const METHODS = ["card", "cash"];
@@ -123,7 +123,7 @@ export function validate(body, users, potId) {
     parts = sel.length && sel.length < members.length ? sel.join(",") : "";
   }
   // No per-entry split: an expense is only a record of who paid. Balancing divides the total equally.
-  const currency = CURRENCIES.includes(body.currency) ? body.currency : "PLN";
+  const currency = isCur(body.currency) ? body.currency : "PLN";
   // A category outside the list is a user-made one (typed under "אחר"); it becomes a button in the UI.
   const custom = String(body.category || "").trim().replace(/\s+/g, " ").slice(0, 30);
   const category = kind === "transfer" ? "החזר" : CATEGORIES.includes(custom) ? custom : custom.length >= 2 && custom !== "החזר" ? custom : "אחר";

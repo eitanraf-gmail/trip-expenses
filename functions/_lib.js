@@ -15,10 +15,80 @@
 
 // Every currency the app knows (code -> symbol). Each pot picks its own (pot setting "currencies").
 export const SYM = {
-  PLN: "zł", ILS: "₪", EUR: "€", USD: "$", GBP: "£", CHF: "CHF", CZK: "Kč", HUF: "Ft", RON: "lei", BGN: "лв",
-  TRY: "₺", GEL: "₾", AED: "AED", THB: "฿", JPY: "¥", CAD: "C$", AUD: "A$", EGP: "E£", JOD: "JD", SEK: "SEK", NOK: "NOK", DKK: "DKK",
+  PLN: "zł",
+  ILS: "₪",
+  EUR: "€",
+  USD: "$",
+  GBP: "£",
+  CHF: "CHF",
+  CZK: "Kč",
+  HUF: "Ft",
+  RON: "lei",
+  BGN: "лв",
+  TRY: "₺",
+  GEL: "₾",
+  AED: "AED",
+  THB: "฿",
+  JPY: "¥",
+  CAD: "C$",
+  AUD: "A$",
+  EGP: "E£",
+  JOD: "JD",
+  SEK: "SEK",
+  NOK: "NOK",
+  DKK: "DKK",
+  ISK: "ISK",
+  RSD: "RSD",
+  ALL: "ALL",
+  MKD: "MKD",
+  BAM: "KM",
+  MDL: "MDL",
+  UAH: "₴",
+  AMD: "֏",
+  AZN: "₼",
+  INR: "₹",
+  NPR: "NPR",
+  LKR: "LKR",
+  VND: "₫",
+  KHR: "KHR",
+  LAK: "₭",
+  IDR: "Rp",
+  MYR: "RM",
+  SGD: "S$",
+  PHP: "₱",
+  CNY: "CN¥",
+  HKD: "HK$",
+  KRW: "₩",
+  TWD: "NT$",
+  MNT: "₮",
+  UZS: "UZS",
+  NZD: "NZ$",
+  MXN: "MX$",
+  BRL: "R$",
+  ARS: "AR$",
+  CLP: "CL$",
+  COP: "CO$",
+  PEN: "S/",
+  CRC: "₡",
+  CUP: "CUP",
+  DOP: "RD$",
+  ZAR: "R",
+  MAD: "MAD",
+  TND: "DT",
+  KES: "KSh",
+  TZS: "TSh",
+  ETB: "Br",
+  MUR: "MUR",
+  SCR: "SCR",
+  MVR: "MVR",
+  SAR: "SAR",
+  QAR: "QAR",
+  BHD: "BHD",
+  OMR: "OMR",
 };
 export const CURRENCIES = Object.keys(SYM);
+// any ISO 4217 code is accepted (a pot can be in any country); SYM above is only for short symbols
+export const isCur = (c) => /^[A-Z]{3}$/.test(String(c || ""));
 export const DEFAULT_POT_CURRENCIES = ["PLN", "ILS", "EUR", "USD"]; // pots made before per-pot currencies
 // settings key of the agreed ILS rate for a currency (old keys kept: rate / rate_eur / rate_usd)
 export const rateKey = (c) => (c === "PLN" ? "rate" : "rate_" + c.toLowerCase());
@@ -103,9 +173,10 @@ export function balance(rows, users) {
   return r;
 }
 
-export function balances(rows, users) {
+export function balances(rows, users, extra = []) {
   const out = {};
-  for (const c of CURRENCIES) out[c] = balance(rows.filter((e) => (e.currency || "PLN") === c), users);
+  const curs = new Set([...CURRENCIES, ...extra.filter(isCur), ...rows.map((e) => e.currency).filter(isCur)]);
+  for (const c of curs) out[c] = balance(rows.filter((e) => (e.currency || "PLN") === c), users);
   return out;
 }
 
@@ -136,7 +207,7 @@ export function settleILS(bals, users, rates) {
   if (typeof rates !== "object" || rates === null) rates = { PLN: rates };
   const keys = [...users.map((u) => u.key), KITTY];
   const nets = Object.fromEntries(keys.map((k) => [k, bals.ILS ? bals.ILS[k].net : 0]));
-  for (const cur of CURRENCIES) {
+  for (const cur of Object.keys(bals)) {
     if (cur === "ILS") continue;
     if (!bals[cur] || keys.every((k) => !bals[cur][k].net)) continue;
     const r = Number(rates[cur]);

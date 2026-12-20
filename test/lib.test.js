@@ -177,3 +177,10 @@ test("any currency: its own ledger, and settleILS needs its rate", () => {
   assert.equal(s.nets.a, 22500);
   assert.equal(sum(s.nets), 0);
 });
+
+test("any ISO currency (not in the symbol list) gets its own ledger", () => {
+  const bals = balances([ex("a", 60, "", "XOF")], users, ["KES"]);
+  assert.equal(bals.XOF.a.net, 5000);
+  assert.ok(bals.KES);
+  assert.equal(settleILS(bals, users, { XOF: 0.006 }).nets.a, 30);
+});

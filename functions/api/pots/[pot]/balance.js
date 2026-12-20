@@ -1,11 +1,11 @@
-import { json, balances, settleILS, nextPayer, assignedOf, CURRENCIES, rateKey } from "../../../_lib.js";
+import { json, balances, settleILS, nextPayer, assignedOf, rateKey } from "../../../_lib.js";
 import { listExpenses, getSettings } from "../../../_store.js";
 
 export async function onRequestGet({ env, data }) {
   const users = data.users;
   const rows = await listExpenses(env, data.pot.id);
   const settings = await getSettings(env, data.pot.id);
-  const bals = balances(rows, users);
+  const bals = balances(rows, users, String(settings.currencies || "").split(","));
   const threshold = Math.round(Number(env.NEXT_PAYER_THRESHOLD_PLN || 100) * 100);
   const totals = {}, unassigned = {};
   for (const e of rows) {
@@ -15,7 +15,7 @@ export async function onRequestGet({ env, data }) {
     if (left > 0) unassigned[e.currency] = (unassigned[e.currency] || 0) + left;
   }
   const rates = {};
-  for (const c of CURRENCIES) if (settings[rateKey(c)] != null) rates[c] = settings[rateKey(c)];
+  for (const c of Object.keys(bals)) if (settings[rateKey(c)] != null) rates[c] = settings[rateKey(c)];
   return json({
     balances: bals,
     totals,
