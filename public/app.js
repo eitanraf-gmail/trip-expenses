@@ -410,6 +410,7 @@ function resetForm() {
   const f = $("#form");
   f.reset();
   f.id.value = "";
+  try { if (POT) localStorage.removeItem(draftKey()); } catch {}
   f.geo.value = ""; showGeo();
   clearReceipt();
   const n = now();
@@ -1060,6 +1061,7 @@ async function renderReceipts() {
         <div class="l1">${pdf ? "📄 PDF" : "🧾 תמונה"} · הועלה ${esc(fmtD(String(f.uploaded).slice(0, 10)))} · ${Math.max(1, Math.round(f.size / 1024))} KB</div>
         ${pdf ? pdfBtns(url) : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
         ${targets ? `<div class="rc-actions"><select data-attach-for="${esc(f.key)}"><option value="">בחר רשומה…</option>${targets}</select><button type="button" data-attach="${esc(f.key)}">שיוך</button></div>` : ""}
+        <div class="rc-actions"><button type="button" class="primary" data-newfrom="${esc(f.key)}">➕ רשומה חדשה עם הקבלה</button></div>
         <div class="rc-actions"><button type="button" class="danger" data-rmfile="${esc(f.key)}">מחיקת הקובץ</button></div>
       </div>`;
     }).join("") : "";
@@ -1321,11 +1323,67 @@ $("#rates").addEventListener("submit", async (ev) => {
 });
 
 // ---------- receipt photo / screenshot ----------
+// Put a receipt already stored on the server into the add form (and read it again where the pot scans)
+async function useReceipt(key) {
+  showTab("add");
+  const f = $("#form"), st = $("#scanStatus"), url = P("/receipts/" + encodeURIComponent(key)), pdf = /\.pdf$/i.test(key);
+  f.receipt_key.value = key;
+  $("#receiptBtn").classList.add("hidden");
+  $("#receiptPreview").classList.remove("hidden");
+  $("#receiptPreview img").classList.toggle("hidden", pdf);
+  if (!pdf) $("#receiptPreview img").src = url;
+  $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${url}">${pdf ? "📄 PDF" : "🧾 פתיחת הקובץ"}</a>`;
+  $("#pdfName").classList.remove("hidden");
+  st.textContent = "קורא את הקבלה…";
+  try {
+    const r = await api(P("/receipts/scan"), { method: "POST", body: { key } });
+    if (r.scan) { fillFromScan(r.scan, scanFull()); st.textContent = scanFull() ? "מולא מהקבלה ✓ — בדוק את הסכום ושמור" : "פרטים מולאו מהקבלה ✓"; }
+    else st.textContent = "הקבלה צורפה. לא הצלחתי לקרוא אותה — מלא ידנית";
+  } catch { st.textContent = "הקבלה צורפה ✓"; }
+  saveDraft(); moreSum();
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-newfrom]"); if (b) { resetForm(); useReceipt(b.dataset.newfrom); } });
+
+// Draft: what is typed in the add form is kept on the phone until it is saved or cleared,
+// so a photo taken (or a half-filled form) is not lost when leaving the app.
+const draftKey = () => "draft_" + (POT ? POT.id : "");
+function saveDraft() {
+  const f = $("#form");
+  if (!POT || f.id.value) return; // editing an existing record: nothing to keep
+  const d = { amount: f.amount.value, place: f.place.value, description: f.description.value, date: f.date.value, time: f.time.value,
+    receipt_key: f.receipt_key.value, kind: state.kind, currency: state.currency, category: state.category, sub: state.sub, at: Date.now() };
+  const empty = !d.amount && !d.place && !d.description && !d.receipt_key;
+  try { empty ? localStorage.removeItem(draftKey()) : localStorage.setItem(draftKey(), JSON.stringify(d)); } catch {}
+}
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch {}
+  if (!d || Date.now() - d.at > 7 * 864e5) return;
+  const f = $("#form");
+  for (const k of ["amount", "place", "description", "date", "time"]) if (d[k]) f[k].value = d[k];
+  if (d.kind) { state.kind = d.kind; setSeg($("#kind"), "kind", d.kind); }
+  if (isCur(d.currency)) { state.currency = d.currency; renderCurSeg(d.currency); }
+  if (d.category) { state.category = d.category; setSeg($("#category"), "category", d.category); state.sub = d.sub || ""; renderSubs(); }
+  if (d.receipt_key) {
+    const url = P("/receipts/" + encodeURIComponent(d.receipt_key)), pdf = /\.pdf$/i.test(d.receipt_key);
+    f.receipt_key.value = d.receipt_key;
+    $("#receiptBtn").classList.add("hidden");
+    $("#receiptPreview").classList.remove("hidden");
+    $("#receiptPreview img").classList.toggle("hidden", pdf);
+    if (!pdf) $("#receiptPreview img").src = url;
+    $("#scanStatus").textContent = "";
+  }
+  updateKind(); showPlaceMap(); moreSum();
+  flash("📝 המשך מהטיוטה שלא נשמרה");
+}
+["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(saveDraft, 50)));
+
 function clearReceipt() {
   $("#form").receipt_key.value = "";
   $("#receiptFile").value = "";
   $("#receiptPreview").classList.add("hidden");
   $("#receiptBtn").classList.remove("hidden");
+  saveDraft();
 }
 $("#receiptClear").addEventListener("click", clearReceipt);
 
@@ -1456,6 +1514,7 @@ async function onReceipt(file) {
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
+    saveDraft(); // the photo is on the server now: keep it with the draft even if the app is closed
     // Let the user open what was stored, before saving the record
     $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
     $("#pdfName").classList.remove("hidden");
@@ -1929,12 +1988,15 @@ async function boot() {
     `<button type="button" data-payer="${DOC}">📝 תיעוד בלבד (רק אני רואה, לא נספר)</button>`;
   applyMode();
   applyScan();
+  const draft = (() => { try { return localStorage.getItem(draftKey()); } catch { return null; } })();
   resetForm();
+  if (draft) { try { localStorage.setItem(draftKey(), draft); } catch {} }
   renderMembers();
   setDayBtn();
   showTab("add");
   await refresh();
   if (kittyUsed() && !$("#form").id.value) { state.payer = KITTY; setSeg($("#payer"), "payer", KITTY); updateKind(); }
+  restoreDraft();
   if (USERS.length < 2) $("#banner").insertAdjacentHTML("afterbegin", `<div class="sub">🔒 קופה פרטית — רק אתה רואה אותה. <a href="#" id="backInv">להזמנת מישהו</a></div>`);
   $("#backInv")?.addEventListener("click", (e) => { e.preventDefault(); gateInviteMembers(); });
 }
