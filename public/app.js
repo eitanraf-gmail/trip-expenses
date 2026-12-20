@@ -1804,11 +1804,10 @@ function tripFrom(fd) {
   return { trip, country: fd.get("country") || "", dates: fd.get("dates") || "" };
 }
 // switch trip: every trip with its pots; tapping a pot opens it
-let PAIR_SHOWN = false; // the couple's app: a separate site, listed under the Poland trip
 function gateTrips() {
   showGate(`<div class="card"><h2>🧳 הנסיעות שלי</h2>
     ${tripsList().map((t) => `<div class="tripgrp"><h3>${esc(tripLabel(t.pots[0]))}</h3>
-      ${t.pots.map((p) => `<button type="button" data-open="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}${PAIR_SHOWN && t.name === "פולין" ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 פולין - איתן ואורלי ↗</a>` : ""}</div>`).join("")}
+      ${t.pots.map((p) => `<button type="button" data-open="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("")}</div>`).join("")}
     <button type="button" id="gateBack">חזרה</button></div>`);
   $("#gateBack").addEventListener("click", () => boot());
   gate.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
@@ -1998,14 +1997,17 @@ async function boot() {
   try { SETTINGS = (await api(P("/settings"))).settings || {}; } catch { SETTINGS = {}; }
   let pair = INFO.isAdmin || String(SETTINGS.pair_users || "").split(",").includes(String(INFO.me.id));
   try { pair = pair || localStorage.getItem("pairLink") === "1"; } catch {}
-  PAIR_SHOWN = pair;
   // the couple's app belongs to the Poland trip only
   pair = pair && tripOf(POT) === "פולין";
   const trips = tripsList();
   const here = trips.find((t) => t.name === tripOf(POT)).pots;
   bar.classList.toggle("hidden", POTS.length < 2 && !pair);
-  bar.innerHTML = `<button type="button" class="tripbtn" data-trips>${esc(tripLabel(POT))}${trips.length > 1 ? " ▾" : ""}</button>` + here.map((p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`).join("") +
-    (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 פולין - איתן ואורלי ↗</a>` : "");
+  // order in the row: group pots, the couple's app, personal pots; the trip button last
+  const potBtn = (p) => `<button type="button" data-pot="${p.id}" class="${p.id === POT.id ? "on" : ""}">${p.members.length < 2 ? "🔒" : "👥"} ${esc(p.name)}</button>`;
+  bar.innerHTML = here.filter((p) => p.members.length >= 2).map(potBtn).join("") +
+    (pair ? `<a class="pairlink" href="${PAIR_URL}" target="_blank" rel="noopener">💑 איתן ואורלי</a>` : "") +
+    here.filter((p) => p.members.length < 2).map(potBtn).join("") +
+    `<button type="button" class="tripbtn" data-trips>🧳 ${esc(tripLabel(POT))}${trips.length > 1 ? " ▾" : ""}</button>`;
   sel.innerHTML = POTS.map((p) => `<option value="${p.id}" ${p.id === POT.id ? "selected" : ""}>🔄 ${esc(p.name)} (${p.members.length})</option>`).join("");
 
   USERS = POT.members;

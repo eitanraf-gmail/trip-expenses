@@ -154,7 +154,7 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 #form fieldset { margin:8px 0; }
 #dayBtn { display:none; } /* the daily tab does the same */
 #potSel { background:#fff; color:#1f3a5f; font-weight:600; max-width:55vw; }
-.potbar { display:flex; gap:6px; overflow-x:auto; padding:6px 10px; background:#e8eef6; border-bottom:1px solid var(--line); }
+.potbar { display:flex; gap:6px; flex-wrap:wrap; padding:6px 10px; background:#e8eef6; border-bottom:1px solid var(--line); }
 .potbar button { flex:0 0 auto; width:auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; }
 .potbar button.on { background:#1f3a5f; color:#fff; border-color:#1f3a5f; font-weight:600; }
 .potbar .pairlink { flex:0 0 auto; padding:6px 12px; border-radius:16px; border:1px dashed #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; text-decoration:none; }
@@ -172,4 +172,3 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 label.radio { display:flex; gap:8px; align-items:center; padding:6px 0; font-size:15px; } label.radio input { width:auto; }
 .geo-row { margin:-4px 0 8px; font-size:14px; } a.maplink { color:inherit; text-decoration:underline dotted; }
 .datebox { padding-top:4px; } .datebox .picked { margin-top:2px; font-size:14px; }
-#gate .tripgrp .pairlink { display:block; text-align:center; padding:12px; margin:6px 0; border:1px dashed #b9c7da; border-radius:12px; background:#fff; color:#1f3a5f; text-decoration:none; }
