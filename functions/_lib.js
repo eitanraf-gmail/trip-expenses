@@ -180,6 +180,7 @@ export function parseScan(text) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(o.date || "")) out.date = o.date;
   if (/^\d{1,2}:\d{2}/.test(o.time || "")) out.time = String(o.time).slice(0, 5).padStart(5, "0");
   if (o.place) out.place = String(o.place).slice(0, 100);
+  if (o.address) out.address = String(o.address).replace(/\s+/g, " ").trim().slice(0, 120);
   if (SCAN_CATEGORIES.includes(o.category)) {
     out.category = o.category;
     if ((SUBCATEGORIES[o.category] || []).includes(o.sub)) out.sub = o.sub;

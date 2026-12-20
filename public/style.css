@@ -87,3 +87,4 @@ details.more summary #moreSum { font-weight:400; color:var(--muted); }
 .potbar { display:flex; gap:6px; overflow-x:auto; padding:6px 10px; background:#e8eef6; border-bottom:1px solid var(--line); }
 .potbar > * { flex:0 0 auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; text-decoration:none; }
 .potbar .on { background:#1f3a5f; color:#fff; border-color:#1f3a5f; font-weight:600; }
+a.maplink { color:inherit; text-decoration:underline dotted; }

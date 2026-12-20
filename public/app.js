@@ -140,6 +140,7 @@ function resetForm() {
   const f = $("#form");
   f.reset();
   f.id.value = "";
+  try { if (POT) localStorage.removeItem(draftKey()); } catch {}
   clearReceipt();
   const n = now();
   f.date.value = n.date;
@@ -173,6 +174,7 @@ function editExpense(e) {
   clearReceipt(); // an existing receipt stays attached on the server (COALESCE)
   f.amount.value = (e.amount_grosz / 100).toFixed(2);
   f.place.value = e.place;
+  showPlaceMap();
   f.description.value = e.description;
   f.date.value = e.date;
   f.use_date.value = e.use_date || "";
@@ -310,7 +312,7 @@ function renderList() {
     if (e.kind === "transfer") {
       html += `<div class="item transfer" data-id="${e.id}">
         <div class="l1">↔ <b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} החזיר/ה ל${esc(nameOf(other(e.payer)))}${e.booking ? " · 📦 " + esc(e.booking) : ""}</div>
-        <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div>
+        <div class="l2">${esc(e.time)} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div>
         <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
       </div>`;
       continue;
@@ -319,7 +321,7 @@ function renderList() {
     html += `<div class="item" data-id="${e.id}">
       <div class="l1">${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}" aria-label="קבלה">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))} · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""}${e.use_date && e.use_date !== e.date ? " · לשימוש " + esc(fmtD(e.use_date)) : ""} ${e.method === "cash" ? "· מזומן" : ""}${e.status && e.status !== "paid" ? ` <span class="badge">⏳ ${STATUS_LABEL[e.status]}</span>` : ""}</div>
       ${e.booking ? `<div class="l2">📦 ${esc(e.booking)}</div>` : ""}
-      <div class="l2">${esc(e.time)} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
+      <div class="l2">${esc(e.time)} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""} · <i>${esc(split)}</i></div>
       <div class="btns"><button data-act="edit">עריכה</button><button data-act="del">מחיקה</button></div>
     </div>`;
   }
@@ -365,11 +367,11 @@ function renderDayView(days) {
     for (const d of ds) html += `<table><tr><th></th><th>שילם</th><th>החלק שלו</th></tr>
       ${[A, B].map((u) => `<tr><td>${esc(u.name)}</td><td>${pln(d.day[u.key].paid, d.currency)}</td><td>${pln(d.day[u.key].consumed, d.currency)}</td></tr>`).join("")}</table>`;
     html += list.map((e) => `<div class="item"><div class="l1">${esc(e.time || "--:--")} · ${e.receipt_key ? `<a class="rcpt" target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(e.receipt_key))}">🧾</a> ` : ""}<b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(nameOf(e.payer))}${e.kind === "transfer" ? " → " + esc(nameOf(other(e.payer))) + " (החזר)" : ""}</div>
-      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
+      <div class="l2">${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   }
   const planned = EXPENSES.filter((e) => e.use_date === date && e.date !== date);
   if (planned.length) html += `<h3>בשימוש היום (שולם מראש)</h3>` + planned.map((e) => `<div class="item"><div class="l1"><b>${pln(e.amount_grosz, e.currency)}</b> · ${esc(e.category)}${e.sub ? " · " + esc(e.sub) : ""}${e.leg ? " · " + esc(e.leg) : ""}</div>
-      <div class="l2">שולם ${esc(fmtD(e.date))} ע"י ${esc(nameOf(e.payer))} ${esc(e.place)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
+      <div class="l2">שולם ${esc(fmtD(e.date))} ע"י ${esc(nameOf(e.payer))} ${placeHtml(e)} ${e.description ? "— " + esc(e.description) : ""}</div></div>`).join("");
   $("#dayView").innerHTML = html + "</div>";
 }
 
@@ -441,6 +443,7 @@ async function renderReceipts() {
         <div class="l1">${pdf ? "📄 PDF" : "🧾 תמונה"} · הועלה ${esc(fmtD(String(f.uploaded).slice(0, 10)))} · ${Math.max(1, Math.round(f.size / 1024))} KB</div>
         ${pdf ? pdfBtns(url) : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
         ${targets ? `<div class="rc-actions"><select data-attach-for="${esc(f.key)}"><option value="">בחר רשומה…</option>${targets}</select><button type="button" data-attach="${esc(f.key)}">שיוך</button></div>` : ""}
+        <div class="rc-actions"><button type="button" class="primary" data-newfrom="${esc(f.key)}">➕ רשומה חדשה עם הקבלה</button></div>
         <div class="rc-actions"><button type="button" class="danger" data-rmfile="${esc(f.key)}">מחיקת הקובץ</button></div>
       </div>`;
     }).join("") : "";
@@ -451,7 +454,7 @@ async function renderReceipts() {
     const what = e.kind === "transfer" ? "החזר" : esc(e.category) + (e.sub ? " · " + esc(e.sub) : "");
     return `<div class="item rc-item">
       <div class="l1">${pdf ? "📄" : "🧾"} <b>${pln(e.amount_grosz, e.currency)}</b> · ${what} · ${esc(nameOf(e.payer))}${e.booking ? " · 📦 " + esc(e.booking) : ""}</div>
-      <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + esc(e.place) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
+      <div class="l2">${esc(fmtD(e.date))}${e.place ? " · " + placeHtml(e) : ""}${e.description ? " — " + esc(e.description) : ""}</div>
       ${pdf
         ? pdfBtns(url)
         : `<a href="${url}" target="_blank" rel="noopener"><img class="rc-thumb" loading="lazy" src="${url}" alt="קבלה"></a>`}
@@ -542,11 +545,81 @@ $("#rates").addEventListener("submit", async (ev) => {
 });
 
 // ---------- receipt photo / screenshot ----------
+// ---------- map link, draft, receipt kept on the server ----------
+// The place links to Google Maps: with the address read from the receipt the search is exact.
+const mapUrl = (e) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(
+  String(e.place).includes(" · ") ? e.place.replace(" · ", ", ") : e.place + " Polska");
+function placeHtml(e) {
+  if (!e.place) return "";
+  return `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl(e)}">📍 ${esc(e.place.split(" · ")[0])}</a>`;
+}
+function showPlaceMap() {
+  const p = $("#form").place.value.trim();
+  $("#placeMap").innerHTML = p
+    ? `<a class="maplink" target="_blank" rel="noopener" href="${mapUrl({ place: p })}">📍 פתיחה במפה ↗</a>${p.includes(" · ") ? " · לפי הכתובת שבקבלה" : ""}`
+    : "📍 בסריקת קבלה המקום והכתובת ימולאו כאן";
+}
+$("#form").place.addEventListener("input", showPlaceMap);
+
+// Put a receipt already stored on the server into the add form, and read it again
+async function useReceipt(key) {
+  showTab("add");
+  const f = $("#form"), st = $("#scanStatus"), url = P("/receipts/" + encodeURIComponent(key)), pdf = /\.pdf$/i.test(key);
+  f.receipt_key.value = key;
+  $("#receiptBtn").classList.add("hidden");
+  $("#receiptPreview").classList.remove("hidden");
+  $("#receiptPreview img").classList.toggle("hidden", pdf);
+  if (!pdf) $("#receiptPreview img").src = url;
+  $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${url}">${pdf ? "📄 PDF" : "🧾 פתיחת הקובץ"}</a>`;
+  $("#pdfName").classList.remove("hidden");
+  st.textContent = "קורא את הקבלה…";
+  try {
+    const r = await api(P("/receipts/scan"), { method: "POST", body: { key } });
+    if (r.scan) { fillFromScan(r.scan); st.textContent = "מולא מהקבלה ✓ — בדקו את הסכום ושמרו"; }
+    else st.textContent = "הקבלה צורפה. לא הצלחתי לקרוא אותה — מלאו ידנית";
+  } catch { st.textContent = "הקבלה צורפה ✓"; }
+  saveDraft();
+}
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-newfrom]"); if (b) { resetForm(); useReceipt(b.dataset.newfrom); } });
+
+// Draft: what is typed in the add form stays on the phone until saved or cleared
+const draftKey = () => "draft_" + (POT ? POT.id : "");
+function saveDraft() {
+  const f = $("#form");
+  if (!POT || f.id.value) return;
+  const d = { amount: f.amount.value, place: f.place.value, description: f.description.value, date: f.date.value, time: f.time.value,
+    receipt_key: f.receipt_key.value, kind: state.kind, currency: state.currency, category: state.category, sub: state.sub, at: Date.now() };
+  const empty = !d.amount && !d.place && !d.description && !d.receipt_key;
+  try { empty ? localStorage.removeItem(draftKey()) : localStorage.setItem(draftKey(), JSON.stringify(d)); } catch {}
+}
+function restoreDraft() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(draftKey()) || "null"); } catch {}
+  if (!d || Date.now() - d.at > 7 * 864e5) return;
+  const f = $("#form");
+  for (const k of ["amount", "place", "description", "date", "time"]) if (d[k]) f[k].value = d[k];
+  if (d.kind) { state.kind = d.kind; setSeg($("#kind"), "kind", d.kind); }
+  if (d.currency) { state.currency = d.currency; setSeg($("#currency"), "currency", d.currency); }
+  if (d.category) { state.category = d.category; setSeg($("#category"), "category", d.category); state.sub = d.sub || ""; renderSubs(); }
+  if (d.receipt_key) {
+    const url = P("/receipts/" + encodeURIComponent(d.receipt_key)), pdf = /\.pdf$/i.test(d.receipt_key);
+    f.receipt_key.value = d.receipt_key;
+    $("#receiptBtn").classList.add("hidden");
+    $("#receiptPreview").classList.remove("hidden");
+    $("#receiptPreview img").classList.toggle("hidden", pdf);
+    if (!pdf) $("#receiptPreview img").src = url;
+  }
+  updateKind(); showPlaceMap();
+  flash("📝 המשך מהטיוטה שלא נשמרה");
+}
+["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(saveDraft, 50)));
+
 function clearReceipt() {
   $("#form").receipt_key.value = "";
   $("#receiptFile").value = "";
   $("#receiptPreview").classList.add("hidden");
   $("#receiptBtn").classList.remove("hidden");
+  saveDraft();
 }
 $("#receiptClear").addEventListener("click", clearReceipt);
 
@@ -586,6 +659,7 @@ $("#receiptFile").addEventListener("change", async (ev) => {
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
+    saveDraft(); // the photo is on the server now: keep it with the draft even if the app is closed
     // Let the user open what was stored, before saving the record
     $("#pdfName").innerHTML = `<a target="_blank" rel="noopener" href="${P("/receipts/" + encodeURIComponent(r.key))}">${esc((isPdf ? "📄 " + file.name : "🧾 פתיחת הקובץ שנשמר"))}</a>`;
     $("#pdfName").classList.remove("hidden");
@@ -605,7 +679,9 @@ function fillFromScan(s) {
   if (s.date) f.date.value = s.date;
   if (s.use_date && s.use_date !== s.date) f.use_date.value = s.use_date;
   if (s.time) f.time.value = s.time;
-  if (s.place) f.place.value = s.place;
+  // name + the address printed on the receipt → the map link finds the exact shop
+  if (s.place || s.address) f.place.value = [s.place, s.address].filter(Boolean).join(" · ").slice(0, 100);
+  showPlaceMap();
   if (s.description) f.description.value = s.description;
   if (s.category) { state.category = s.category; setSeg($("#category"), "category", s.category); state.sub = s.sub || ""; state.leg = s.leg || ""; renderSubs(); }
   updateKind();
@@ -811,11 +887,14 @@ async function boot() {
   $("#app").classList.remove("hidden");
   wireOnce();
   $("#payer").innerHTML = USERS.map((u) => `<button type="button" data-payer="${u.key}">${esc(u.name)}</button>`).join("");
+  const draft = (() => { try { return localStorage.getItem(draftKey()); } catch { return null; } })();
   resetForm();
+  if (draft) { try { localStorage.setItem(draftKey(), draft); } catch {} }
   renderMembers();
   setDayBtn();
   showTab("add");
   await refresh();
+  restoreDraft();
   if (USERS.some((u) => u.key === "pending")) {
     $("#banner").insertAdjacentHTML("afterbegin", `<div class="next">השותף/ה עוד לא הצטרף/ה. מה שנרשם על "שותף/ה (ממתין/ה)" יעבור אליו/ה אוטומטית בהצטרפות. <a href="#" id="backInv">ללינק ההזמנה</a></div>`);
     $("#backInv").addEventListener("click", (e) => { e.preventDefault(); PREVIEW = false; $("#app").classList.add("hidden"); gate.classList.remove("hidden"); boot(); });
