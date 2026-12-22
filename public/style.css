@@ -174,3 +174,5 @@ label.radio { display:flex; gap:8px; align-items:center; padding:6px 0; font-siz
 .datebox { padding-top:4px; } .datebox .picked { margin-top:2px; font-size:14px; }
 .dhint { display:none; font-size:12px; color:var(--muted); font-weight:400; margin-top:6px; }
 @media (hover:hover) and (pointer:fine) { .dhint { display:block; } }
+input[type=date], input[type=time] { cursor:pointer; }
+input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { cursor:pointer; width:22px; height:22px; opacity:.8; }

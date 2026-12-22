@@ -2071,3 +2071,9 @@ $("#potBar").addEventListener("click", (e) => {
   PREVIEW = false;
   boot();
 });
+
+// computer: a click anywhere on a date/time field opens the calendar (not only on the small icon)
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest?.('input[type="date"], input[type="time"]');
+  if (el && typeof el.showPicker === "function") { try { el.showPicker(); } catch {} }
+});
