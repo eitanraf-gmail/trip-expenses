@@ -932,3 +932,9 @@ function moreSum() {
   el.textContent = [st, f.booking.value && "הזמנה: " + f.booking.value, f.use_date.value && "שימוש"].filter(Boolean).join(" · ");
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(moreSum)));
+
+// computer: a click anywhere on a date/time field opens the calendar (not only on the small icon)
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest?.('input[type="date"], input[type="time"]');
+  if (el && typeof el.showPicker === "function") { try { el.showPicker(); } catch {} }
+});
