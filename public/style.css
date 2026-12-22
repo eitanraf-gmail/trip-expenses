@@ -152,7 +152,6 @@ details.more { margin:12px 0; border:1px solid var(--line); border-radius:10px; 
 details.more summary { cursor:pointer; font-weight:600; padding:6px 0; }
 details.more summary #moreSum { font-weight:400; color:var(--muted); }
 #form fieldset { margin:8px 0; }
-#dayBtn { display:none; } /* the daily tab does the same */
 #potSel { background:#fff; color:#1f3a5f; font-weight:600; max-width:55vw; }
 .potbar { display:flex; gap:6px; flex-wrap:wrap; padding:6px 10px; background:#e8eef6; border-bottom:1px solid var(--line); }
 .potbar button { flex:0 0 auto; width:auto; padding:6px 12px; border-radius:16px; border:1px solid #b9c7da; background:#fff; color:#1f3a5f; font-size:14px; white-space:nowrap; }
