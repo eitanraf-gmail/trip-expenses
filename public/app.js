@@ -1526,6 +1526,18 @@ $("#placesBtn").addEventListener("click", () => {
 
 // Three sources for the same receipt: camera, gallery (Android's photo picker — includes Google Photos), file / PDF
 for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
+// on a computer: paste an image (Ctrl+V, e.g. "Copy image" in Google Photos) or drag a file onto the form
+const pickedFile = (list) => [...(list || [])].find((f) => /^image\//.test(f.type) || /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name));
+document.addEventListener("paste", (ev) => {
+  if (!$("#form") || $("#form").closest(".tab")?.classList.contains("active") === false) return;
+  const f = pickedFile(ev.clipboardData?.files);
+  if (f) { ev.preventDefault(); onReceipt(f); }
+});
+for (const t of ["dragover", "drop"]) document.addEventListener(t, (ev) => {
+  if (!ev.dataTransfer?.types?.includes("Files")) return;
+  ev.preventDefault();
+  if (t === "drop") { const f = pickedFile(ev.dataTransfer.files); if (f) onReceipt(f); }
+});
 async function onReceipt(file) {
   const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
   if (isPdf && file.size > 8 * 1024 * 1024) return flash("PDF גדול מדי (עד 8MB)", true);
