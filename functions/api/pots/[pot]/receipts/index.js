@@ -15,14 +15,31 @@ export async function onRequestPost({ request, env, data }) {
   if (!bytes.length || bytes.length > (isPdf ? MAX_PDF_BYTES : MAX_BYTES)) return json({ error: "קובץ גדול מדי" }, 413);
   if (isPdf && new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-") return json({ error: "קובץ PDF לא תקין" }, 415);
 
+  // duplicate check: the phone sends a fingerprint (SHA-256) of the original file; the same file uploaded before is reported
+  const url = new URL(request.url);
+  const hash = /^[0-9a-f]{64}$/.test(request.headers.get("x-file-hash") || "") ? request.headers.get("x-file-hash") : "";
+  if (hash && url.searchParams.get("force") !== "1") {
+    let cursor, found = null;
+    do {
+      const page = await env.RECEIPTS.list({ prefix: `p${data.pot.id}_`, cursor, include: ["customMetadata"] });
+      found = page.objects.find((o) => o.customMetadata?.h === hash) || null;
+      cursor = !found && page.truncated ? page.cursor : null;
+    } while (cursor);
+    if (found) {
+      const rec = await env.DB.prepare(
+        "SELECT id, date, place, amount_grosz, currency FROM expenses WHERE pot_id = ? AND deleted = 0 AND receipt_key = ? LIMIT 1"
+      ).bind(data.pot.id, found.key).first();
+      return json({ duplicate: { key: found.key, uploaded: found.uploaded, record: rec || null } }, 409);
+    }
+  }
   const ext = isPdf ? "pdf" : type.split("/")[1].replace("jpeg", "jpg");
   const key = `p${data.pot.id}_${crypto.randomUUID()}.${ext}`;
   await env.RECEIPTS.put(key, bytes, {
     httpMetadata: { contentType: type },
-    customMetadata: { pot: String(data.pot.id), by: data.user.key },
+    customMetadata: { pot: String(data.pot.id), by: data.user.key, ...(hash ? { h: hash } : {}) },
   });
 
-  const wantScan = new URL(request.url).searchParams.get("scan") !== "0";
+  const wantScan = url.searchParams.get("scan") !== "0";
   const result = wantScan ? await (isPdf ? scanPdf(env, bytes) : scanReceipt(env, bytes, type)) : {};
   return json({ key, ...result }, 201);
 }
