@@ -178,3 +178,12 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .draftbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:8px; border-radius:10px; background:#fff6e0; border:1px solid #f0d58a; font-size:14px; }
 .draftbar button { width:auto; padding:6px 12px; font-size:14px; margin:0; }
 .draftbar.hidden { display:none; }
+.dupsum { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin:8px 0; border-radius:10px; background:#fff6e0; border:1px solid #f0d58a; font-size:14px; }
+.dupsum button { width:auto; padding:6px 12px; font-size:14px; margin:0; }
+.item.maybedup { border-color:#f0d58a; background:#fffbf0; }
+.dupline { color:#8a5a00; }
+.dupline .mini { width:auto; padding:2px 8px; font-size:12px; margin:2px 4px; }
+/* list card buttons: wrap to a second line on a phone instead of squeezing off-screen */
+.item .btns { flex-wrap:wrap; align-items:center; }
+.item .btns .by { flex:1 0 100%; }
+.item .btns button { width:auto; flex:0 0 auto; white-space:nowrap; margin:0; }
