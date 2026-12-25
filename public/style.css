@@ -102,3 +102,4 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .item.maybedup { border-color:#f0d58a; background:#fffbf0; }
 .dupline { color:#8a5a00; }
 .dupline .mini { width:auto; padding:2px 8px; font-size:12px; margin:2px 4px; }
+.duplive { padding:8px 12px; margin:4px 0 8px; border-radius:10px; background:#fff6e0; border:1px solid #f0d58a; color:#8a5a00; font-size:14px; }
