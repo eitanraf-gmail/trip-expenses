@@ -233,6 +233,7 @@ $("#form").addEventListener("submit", async (ev) => {
     time: f.time.value,
   };
   const btn = $("#submitBtn");
+  if (!f.id.value && !notDup(body)) return;
   btn.disabled = true;
   try {
     if (f.id.value) await api(P("/expenses/" + f.id.value), { method: "PUT", body });
@@ -651,6 +652,23 @@ async function shrink(file) {
 }
 
 for (const id of ["#receiptCam", "#receiptGal", "#receiptFile"]) $(id).addEventListener("change", (ev) => { const f = ev.target.files[0]; ev.target.value = ""; if (f) onReceipt(f); });
+// ---------- duplicate check ----------
+// fingerprint of the original file: the same photo/PDF uploaded again is recognised by the server
+async function fileHash(file) {
+  try { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+  catch { return ""; }
+}
+const recLine = (x) => [x.date ? x.date.split("-").reverse().join(".") : "", x.place || "", pln(x.amount_grosz, x.currency)].filter(Boolean).join(" · ");
+// before saving a new record: the same receipt on another record, or the same day + amount + currency
+function notDup(body) {
+  const gg = Math.round(Number(String(body.amount || "").replace(",", ".")) * 100) || 0;
+  const same = (body.receipt_key && EXPENSES.find((x) => x.receipt_key === body.receipt_key)) ||
+    (gg && body.kind !== "transfer" && EXPENSES.find((x) => x.kind !== "transfer" && x.date === body.date && x.amount_grosz === gg && x.currency === body.currency));
+  if (!same) return true;
+  const why = same.receipt_key && same.receipt_key === body.receipt_key ? "הקבלה הזאת כבר שייכת לרשומה" : "כבר יש רשומה עם אותו תאריך ואותו סכום";
+  return confirm(`⚠️ אפשרות לכפילות: ${why}:\n${recLine(same)}\n\nלשמור בכל זאת?`);
+}
+
 // on a computer: paste an image (Ctrl+V, e.g. "Copy image" in Google Photos) or drag a file onto the form
 const pickedFile = (list) => [...(list || [])].find((f) => /^image\//.test(f.type) || /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name));
 document.addEventListener("paste", (ev) => {
@@ -679,7 +697,18 @@ async function onReceipt(file) {
   try {
     const headers = { "content-type": blob.type || "image/jpeg" };
     if (DEV_AS) headers["x-dev-as"] = DEV_AS;
-    const res = await fetch(P("/receipts"), { method: "POST", headers, body: blob });
+    headers["x-file-hash"] = await fileHash(file);
+    const q = "";
+    let res = await fetch(P("/receipts") + q, { method: "POST", headers, body: blob });
+    if (res.status === 409) {
+      const dd = (await res.json()).duplicate || {};
+      if (!dd.record) { // uploaded before and not on any record yet: use that file, no second copy
+        flash("הקבלה הזאת כבר הועלתה — משתמש בה");
+        return useReceipt(dd.key);
+      }
+      if (!confirm(`⚠️ הקבלה הזאת כבר הועלתה ושייכת לרשומה:\n${recLine(dd.record)}\n\nלהעלות אותה שוב?`)) { clearReceipt(); st.textContent = ""; return; }
+      res = await fetch(P("/receipts") + (q ? q + "&" : "?") + "force=1", { method: "POST", headers, body: blob });
+    }
     const r = await res.json();
     if (!res.ok) throw new Error(r.error || res.statusText);
     $("#form").receipt_key.value = r.key;
