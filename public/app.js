@@ -2163,3 +2163,23 @@ document.addEventListener("click", (ev) => {
   try { localStorage.setItem(notDupKey(), JSON.stringify([...s])); } catch {}
   renderList(); flash("סומן: לא כפילות");
 });
+
+// ---------- live duplicate hint in the form (before saving) ----------
+// shown under the amount as soon as a receipt is read or the amount/date are typed
+function sameRecord(b) {
+  const gg = Math.round(Number(String(b.amount || "").replace(",", ".")) * 100) || 0;
+  return (b.receipt_key && EXPENSES.find((x) => x.receipt_key === b.receipt_key && String(x.id) !== String(b.id))) ||
+    (gg && b.kind === "expense" && EXPENSES.find((x) => x.kind !== "transfer" && String(x.id) !== String(b.id) && x.date === b.date && x.amount_grosz === gg && x.currency === b.currency)) || null;
+}
+function liveDup() {
+  const f = $("#form"), box = $("#dupLive");
+  if (!f || !box) return;
+  const b = { id: f.id.value, amount: f.amount.value, date: f.date.value, currency: state.currency, receipt_key: f.receipt_key.value, kind: state.kind };
+  const same = sameRecord(b);
+  box.classList.toggle("hidden", !same);
+  box.innerHTML = same ? `⚠️ ייתכן שזו כפילות — ${same.receipt_key && same.receipt_key === b.receipt_key ? "הקבלה הזאת כבר שייכת לרשומה" : "כבר יש רשומה עם אותו תאריך וסכום"}:<br><b>${esc(recLine(same))}</b>` : "";
+}
+["input", "change", "click"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(liveDup, 60)));
+{ const orig = fillFromScan; fillFromScan = function (...a) { const r = orig.apply(this, a); setTimeout(liveDup, 60); return r; }; }
+{ const orig = useReceipt; useReceipt = async function (...a) { const r = await orig.apply(this, a); liveDup(); return r; }; }
+{ const orig = resetForm; resetForm = function (...a) { const r = orig.apply(this, a); liveDup(); return r; }; }

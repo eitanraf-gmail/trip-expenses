@@ -187,3 +187,4 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .item .btns { flex-wrap:wrap; align-items:center; }
 .item .btns .by { flex:1 0 100%; }
 .item .btns button { width:auto; flex:0 0 auto; white-space:nowrap; margin:0; }
+.duplive { padding:8px 12px; margin:4px 0 8px; border-radius:10px; background:#fff6e0; border:1px solid #f0d58a; color:#8a5a00; font-size:14px; }
