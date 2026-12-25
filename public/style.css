@@ -94,3 +94,6 @@ a.maplink { color:inherit; text-decoration:underline dotted; }
 @media (hover:hover) and (pointer:fine) { .dhint { display:block; } }
 input[type=date], input[type=time] { cursor:pointer; }
 input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { cursor:pointer; width:22px; height:22px; opacity:.8; }
+.draftbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:8px; border-radius:10px; background:#fff6e0; border:1px solid #f0d58a; font-size:14px; }
+.draftbar button { width:auto; padding:6px 12px; font-size:14px; margin:0; }
+.draftbar.hidden { display:none; }
