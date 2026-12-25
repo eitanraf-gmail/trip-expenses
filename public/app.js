@@ -328,6 +328,7 @@ function renderList() {
     </div>`;
   }
   $("#items").innerHTML = html;
+  markDups();
 }
 $("#items").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-act]");
@@ -971,4 +972,55 @@ function moreSum() {
 document.addEventListener("click", (ev) => {
   const el = ev.target.closest?.('input[type="date"], input[type="time"]');
   if (el && typeof el.showPicker === "function") { try { el.showPicker(); } catch {} }
+});
+
+// ---------- scan of existing records for possible duplicates (list tab) ----------
+// same day + amount + currency, or the same receipt file on two records; parts of one split bill are not counted
+const notDupKey = () => "notdup_" + (POT ? POT.id : "");
+const notDupSet = () => { try { return new Set(JSON.parse(localStorage.getItem(notDupKey()) || "[]")); } catch { return new Set(); } };
+const pairKey = (a, b) => [a, b].sort((x, y) => x - y).join("-");
+let DUPS_ONLY = false;
+function findDups() {
+  const ok = notDupSet(), out = new Map(), groups = new Map();
+  const add = (k, e) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); };
+  for (const e of EXPENSES) {
+    if (e.kind === "transfer") continue;
+    add(`d|${e.date}|${e.amount_grosz}|${e.currency}`, e);
+    if (e.receipt_key) add(`r|${e.receipt_key}`, e);
+  }
+  for (const [k, list] of groups) for (const a of list) for (const b of list) {
+    if (a.id >= b.id || ok.has(pairKey(a.id, b.id))) continue;
+    const bill = /חלק מחשבון/.test(a.description || "") && /חלק מחשבון/.test(b.description || "");
+    if (bill && k[0] === "d") continue;
+    const why = k[0] === "r" ? "אותה קבלה" : "אותו תאריך וסכום";
+    for (const [x, y] of [[a, b], [b, a]]) { if (!out.has(x.id)) out.set(x.id, []); if (!out.get(x.id).some((o) => o.e.id === y.id)) out.get(x.id).push({ e: y, why }); }
+  }
+  return out;
+}
+function markDups() {
+  const dups = findDups(), box = $("#items");
+  let sum = $("#dupSum");
+  if (!sum) { sum = document.createElement("div"); sum.id = "dupSum"; box.before(sum); }
+  sum.className = dups.size ? "dupsum" : "hidden";
+  sum.innerHTML = dups.size ? `⚠️ נמצאו ${dups.size} רשומות שאולי כפולות <button type="button" id="dupOnly">${DUPS_ONLY ? "הצג הכל" : "הצג רק אותן"}</button>` : "";
+  if (!dups.size) DUPS_ONLY = false;
+  box.querySelectorAll(".item[data-id]").forEach((el) => {
+    const d = dups.get(Number(el.dataset.id));
+    el.classList.toggle("hidden", DUPS_ONLY && !d);
+    if (!d) return;
+    el.classList.add("maybedup");
+    const line = document.createElement("div");
+    line.className = "l2 dupline";
+    line.innerHTML = d.map((o) => `⚠️ כפילות אפשרית (${o.why}) עם: ${esc(recLine(o.e))} <button type="button" class="mini" data-notdup="${pairKey(Number(el.dataset.id), o.e.id)}">לא כפילות</button>`).join("<br>");
+    el.querySelector(".l1")?.after(line);
+  });
+  if (DUPS_ONLY) box.querySelectorAll("h3").forEach((h) => { let n = h.nextElementSibling, any = false; while (n && n.tagName !== "H3") { if (n.classList.contains("item") && !n.classList.contains("hidden")) any = true; n = n.nextElementSibling; } h.classList.toggle("hidden", !any); });
+}
+document.addEventListener("click", (ev) => {
+  if (ev.target.id === "dupOnly") { DUPS_ONLY = !DUPS_ONLY; renderList(); return; }
+  const b = ev.target.closest?.("[data-notdup]");
+  if (!b) return;
+  const s = notDupSet(); s.add(b.dataset.notdup);
+  try { localStorage.setItem(notDupKey(), JSON.stringify([...s])); } catch {}
+  renderList(); flash("סומן: לא כפילות");
 });
