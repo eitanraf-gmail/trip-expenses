@@ -411,6 +411,7 @@ function resetForm() {
   f.reset();
   f.id.value = "";
   try { if (POT) localStorage.removeItem(draftKey()); } catch {}
+  $("#draftBar")?.classList.add("hidden");
   f.geo.value = ""; showGeo();
   clearReceipt();
   const n = now();
@@ -1360,7 +1361,7 @@ async function useReceipt(key) {
   showTab("add");
   const f = $("#form"), st = $("#scanStatus"), url = P("/receipts/" + encodeURIComponent(key)), pdf = /\.pdf$/i.test(key);
   f.receipt_key.value = key;
-  $("#receiptBtn").classList.add("hidden");
+  /* buttons stay visible: a new photo replaces the attached one */
   $("#receiptPreview").classList.remove("hidden");
   $("#receiptPreview img").classList.toggle("hidden", pdf);
   if (!pdf) $("#receiptPreview img").src = url;
@@ -1400,14 +1401,18 @@ function restoreDraft() {
   if (d.receipt_key) {
     const url = P("/receipts/" + encodeURIComponent(d.receipt_key)), pdf = /\.pdf$/i.test(d.receipt_key);
     f.receipt_key.value = d.receipt_key;
-    $("#receiptBtn").classList.add("hidden");
+    /* buttons stay visible: a new photo replaces the attached one */
     $("#receiptPreview").classList.remove("hidden");
     $("#receiptPreview img").classList.toggle("hidden", pdf);
     if (!pdf) $("#receiptPreview img").src = url;
     $("#scanStatus").textContent = "";
   }
   updateKind(); showPlaceMap(); moreSum();
-  flash("📝 המשך מהטיוטה שלא נשמרה");
+  const when = new Date(d.at), bar = $("#draftBar");
+  bar.innerHTML = `📝 טיוטה מ-${when.getDate()}.${when.getMonth() + 1} שלא נשמרה <button type="button" id="draftNew">טופס חדש</button>`;
+  bar.classList.remove("hidden");
+  $("#draftNew").addEventListener("click", () => { resetForm(); flash("טופס חדש ✓ (קבלה שצורפה נשארת בלשונית הקבלות)"); });
+  if (typeof showPicked === "function") showPicked();
 }
 ["input", "click", "change"].forEach((ev) => $("#form").addEventListener(ev, () => setTimeout(saveDraft, 50)));
 
@@ -1543,7 +1548,7 @@ async function onReceipt(file) {
   if (isPdf && file.size > 8 * 1024 * 1024) return flash("PDF גדול מדי (עד 8MB)", true);
   const blob = isPdf ? new Blob([file], { type: "application/pdf" }) : await shrink(file);
   if (!blob) return flash("פורמט תמונה לא נתמך", true);
-  $("#receiptBtn").classList.add("hidden");
+  /* buttons stay visible: a new photo replaces the attached one */
   $("#receiptPreview").classList.remove("hidden");
   $("#receiptPreview img").classList.toggle("hidden", isPdf);
   $("#pdfName").classList.toggle("hidden", !isPdf);
